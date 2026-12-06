@@ -125,7 +125,7 @@ fun BrowseScreen(
     val atRoot = query.isBlank() && currentFolder == null
 
     val selectedVideos = all.filter { it.id in selected }
-    Column(Modifier.fillMaxSize()) {
+    CollapsingHeader(header = { Column {
         if (selecting) {
             SelectionBar(
                 count = selected.size,
@@ -175,17 +175,17 @@ fun BrowseScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-
+    } }) { top ->
         val columns = when (layout) {
             Layout.LIST -> GridCells.Adaptive(400.dp)
             Layout.GRID -> GridCells.Adaptive(Settings.tileMinWidth.value.dp)
             Layout.BIG -> GridCells.Adaptive((Settings.tileMinWidth.value * 2).dp)
         }
         when {
-            videos == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }
+            videos == null -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }
             showFolders -> LazyVerticalGrid(
                 columns = columns,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (layout == Layout.LIST) 10.dp else 18.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -199,7 +199,7 @@ fun BrowseScreen(
                     )
                 }
             }
-            shown.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+            shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) {
                 Text(
                     when {
                         query.isNotBlank() -> "No videos match \"$query\""
@@ -211,7 +211,7 @@ fun BrowseScreen(
             }
             else -> LazyVerticalGrid(
                 columns = columns,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (layout == Layout.LIST) 10.dp else 18.dp),
                 modifier = Modifier.fillMaxSize(),

@@ -39,7 +39,10 @@ import com.gray.player.SectionLabel
 import com.gray.player.browse.AppIcons
 import com.gray.player.browse.CardShape
 import com.gray.player.browse.FolderIconBox
+import com.gray.player.browse.ParentLabel
+import com.gray.player.iconSize
 import com.gray.player.browse.ScreenHeader
+import com.gray.player.browse.CollapsingHeader
 import com.gray.player.browse.Thumbnail
 import com.gray.player.browse.formatDuration
 import com.gray.player.browse.toFolders
@@ -74,8 +77,8 @@ fun HomeScreen(
         recent.mapNotNull { byKey[it] }.filter { progress[it.key]?.watched == false }.take(5)
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 26.dp)) {
-        item { ScreenHeader("Aether", AppIcons.Logo) }
+    CollapsingHeader(header = { ScreenHeader("Aether", AppIcons.Logo) }) { top ->
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 26.dp)) {
         if (all.isEmpty()) {
             item { Text("No videos on this phone yet.", color = Aether.Sub, modifier = Modifier.padding(18.dp)) }
         }
@@ -111,10 +114,11 @@ fun HomeScreen(
                                     .clickable { onFolder(folder.id) }.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                FolderIconBox(folder, 36.dp, 18.dp, radius = 9.dp)
+                                FolderIconBox(folder, iconSize(38), iconSize(20), radius = 9.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text(folder.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    ParentLabel(folder.parent)
                                     Text("${folder.videos.size} items", color = Aether.Dim, fontSize = 12.sp)
                                 }
                             }
@@ -148,6 +152,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }
 

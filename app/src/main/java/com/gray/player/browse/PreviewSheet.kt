@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.gray.player.Aether
@@ -78,7 +79,24 @@ fun PreviewSheet(
             playWhenReady = Settings.previewAutoplay.value
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    // Keep the clip's real shape: MediaStore sizes can miss rotation, so trust the decoder once it reports.
+    var ratio by remember(video.uri) {
+        mutableFloatStateOf(if (video.width > 0 && video.height > 0) video.width.toFloat() / video.height else 16f / 9f)
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
 
     var fraction by remember { mutableFloatStateOf(0.2f) }
     var dragging by remember { mutableStateOf(false) }
@@ -94,10 +112,11 @@ fun PreviewSheet(
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color.Black),
+                contentAlignment = Alignment.Center,
             ) {
                 AndroidView(
                     factory = { TextureView(it).also(player::setVideoTextureView) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = ratio < 16f / 9f),
                 )
             }
             SeekBar(

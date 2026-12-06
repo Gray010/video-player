@@ -1,6 +1,9 @@
 package com.gray.player.browse
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.gray.player.Settings
 import android.util.Size
 import coil3.ImageLoader
 import coil3.asImage
@@ -22,8 +25,17 @@ class ThumbFetcher(private val data: Thumb, private val options: Options) : Fetc
     override suspend fun fetch(): FetchResult {
         val w = options.size.width.pxOrElse { 512 }.coerceIn(96, 1280)
         val h = options.size.height.pxOrElse { w * 9 / 16 }.coerceIn(54, 1280)
-        val bitmap = options.context.contentResolver.loadThumbnail(data.uri, Size(w, h), null)
+        val percent = Settings.thumbFrame.value
+        val bitmap = if (percent > 0) frameAt(percent, w, h) else options.context.contentResolver.loadThumbnail(data.uri, Size(w, h), null)
         return ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
+    }
+
+    /** Decodes a frame [percent] of the way in: slower than the system thumbnail, so only on request. */
+    private fun frameAt(percent: Int, w: Int, h: Int): Bitmap = MediaMetadataRetriever().use { r ->
+        r.setDataSource(options.context, data.uri)
+        val durationUs = (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000
+        r.getScaledFrameAtTime(durationUs * percent / 100, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, w, h)
+            ?: error("No frame in ${data.uri}")
     }
 
     class Factory : Fetcher.Factory<Thumb> {
@@ -32,6 +44,6 @@ class ThumbFetcher(private val data: Thumb, private val options: Options) : Fetc
     }
 
     class Keyer : coil3.key.Keyer<Thumb> {
-        override fun key(data: Thumb, options: Options): String = "thumb:${data.uri}"
+        override fun key(data: Thumb, options: Options): String = "thumb:${data.uri}:${Settings.thumbFrame.value}"
     }
 }

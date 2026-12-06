@@ -1,7 +1,6 @@
 package com.gray.player
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +17,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
+import com.gray.player.browse.formatDuration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -46,7 +50,16 @@ import com.gray.player.home.WebScreen
 import com.gray.player.settings.SettingsScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings as SettingsIcon
-import com.gray.player.player.PlayerActivity
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.LocalActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.gray.player.player.PlaybackController
+import com.gray.player.player.PlayerScreen
+import com.gray.player.player.flipped
+import com.gray.player.player.orientationFor
 
 private val videoPermissions =
     if (Build.VERSION.SDK_INT >= 33) {
@@ -56,6 +69,18 @@ private val videoPermissions =
     }
 
 class MainActivity : ComponentActivity() {
+    private val controller by lazy { PlaybackController(this, (application as App).store, lifecycleScope) }
+
+    override fun onStop() {
+        super.onStop()
+        controller.pause()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        controller.release()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -68,13 +93,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (granted) {
                     LaunchedEffect(Unit) { app.repository.start() }
-                    AetherApp(app) { video ->
-                        startActivity(
-                            Intent(this, PlayerActivity::class.java)
-                                .setData(video.uri)
-                                .putExtra(PlayerActivity.EXTRA_TITLE, video.name),
-                        )
-                    }
+                    AetherApp(app, controller)
                 } else {
                     LaunchedEffect(Unit) { request.launch(videoPermissions) }
                     PermissionScreen { request.launch(videoPermissions) }
@@ -92,11 +111,55 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String) { HOME("Home"), FILES("Files"), PLAYER("Player"), WEB("Web"), SETTINGS("Settings") }
 
 @Composable
-private fun AetherApp(app: App, onOpen: (Video) -> Unit) {
+private fun AetherApp(app: App, controller: PlaybackController) {
     var tab by rememberSaveable { mutableStateOf(runCatching { Tab.valueOf(Settings.startTab.value) }.getOrDefault(Tab.HOME)) }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
     val openFolder = { id: String -> folderId = id; tab = Tab.FILES }
+    var askResume by remember { mutableStateOf<Pair<Video, Long>?>(null) }
+    val play = { video: Video, fromStart: Boolean -> controller.load(video.uri, video.name, fromStart); tab = Tab.PLAYER }
+    val onOpen = { video: Video ->
+        val at = app.store.resumePosition(video.key)
+        when {
+            controller.uri == video.uri -> tab = Tab.PLAYER
+            Settings.resumeMode.value == "Ask" && at > 5_000 -> askResume = video to at
+            else -> play(video, false)
+        }
+    }
+    askResume?.let { (video, at) ->
+        AlertDialog(
+            onDismissRequest = { askResume = null },
+            title = { Text(video.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Text("You stopped at ${formatDuration(at)}.") },
+            confirmButton = { TextButton(onClick = { askResume = null; play(video, false) }) { Text("Resume") } },
+            dismissButton = { TextButton(onClick = { askResume = null; play(video, true) }) { Text("Start over") } },
+        )
+    }
     BackHandler(enabled = tab != Tab.HOME && folderId == null) { tab = Tab.HOME }
+    LaunchedEffect(tab) { if (tab != Tab.PLAYER) controller.pause() }
+
+    val activity = LocalActivity.current
+    LaunchedEffect(fullscreen) {
+        val window = activity?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (fullscreen) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+        }
+        if (!fullscreen) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    val engine = controller.engine
+    if (fullscreen && tab == Tab.PLAYER && engine != null) {
+        BackHandler { fullscreen = false }
+        PlayerScreen(
+            controller = controller,
+            engine = engine,
+            onVideoSize = { w, h -> activity?.requestedOrientation = orientationFor(w, h) },
+            onRotate = { activity?.let { it.requestedOrientation = flipped(it.requestedOrientation) } },
+            onBack = { fullscreen = false },
+            onFullscreen = { fullscreen = false },
+        )
+        return
+    }
 
     Scaffold(
         containerColor = Aether.Oled,
@@ -116,6 +179,7 @@ private fun AetherApp(app: App, onOpen: (Video) -> Unit) {
                                     Tab.SETTINGS -> Icons.Filled.SettingsIcon
                                 },
                                 null,
+                                modifier = Modifier.size(iconSize(24)),
                             )
                         },
                         label = { Text(t.label, maxLines = 1) },
@@ -135,7 +199,7 @@ private fun AetherApp(app: App, onOpen: (Video) -> Unit) {
             when (tab) {
                 Tab.HOME -> HomeScreen(app.repository, app.store, onOpen, onFolder = openFolder, onAllFolders = { folderId = null; tab = Tab.FILES })
                 Tab.FILES -> BrowseScreen(app.repository, app.store, folderId, onFolder = { folderId = it }, onOpen = onOpen)
-                Tab.PLAYER -> NowPlayingScreen(app.repository, app.store, onOpen)
+                Tab.PLAYER -> NowPlayingScreen(app.repository, app.store, controller, onOpen, onFullscreen = { fullscreen = true })
                 Tab.WEB -> WebScreen(app.repository, app.store, onFolder = openFolder, onOpen = onOpen)
                 Tab.SETTINGS -> SettingsScreen(app.store)
             }

@@ -72,10 +72,13 @@ class MpvEngine(
 
     override val positionMs: Long get() = position
 
+    private var current: SurfaceHolder? = null
+
     override fun attach(view: SurfaceView) {
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (released) return
+                current = holder
                 mpv.attachSurface(holder.surface)
                 mpv.setOptionString("force-window", "yes")
                 mpv.setPropertyString("vo", vo)
@@ -90,7 +93,9 @@ class MpvEngine(
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
-                if (released) return
+                // Moving between the Player tab and full screen swaps views; only the live one detaches.
+                if (released || holder !== current) return
+                current = null
                 mpv.setPropertyString("vo", "null")
                 mpv.setOptionString("force-window", "no")
                 mpv.detachSurface()

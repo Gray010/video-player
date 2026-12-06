@@ -14,7 +14,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -53,7 +55,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,19 +84,21 @@ private val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 private enum class Drag { NONE, SEEK, BRIGHTNESS, VOLUME, ZOOM }
 
+/**
+ * The video with all its controls and gestures. [inline] is the Player tab's embedded view;
+ * otherwise it fills the screen.
+ */
 @Composable
 fun PlayerScreen(
+    controller: PlaybackController,
     engine: Engine,
-    title: String,
-    choice: EngineKind,
-    notice: String?,
-    onNoticeShown: () -> Unit,
-    onEngine: (EngineKind) -> Unit,
-    onDecoder: (Decoder) -> Unit,
     onVideoSize: (Int, Int) -> Unit,
     onRotate: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    inline: Boolean = false,
+    onFullscreen: (() -> Unit)? = null,
 ) {
+    val notice = controller.notice
     val context = LocalContext.current
     val activity = context as Activity
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -126,11 +132,13 @@ fun PlayerScreen(
     LaunchedEffect(notice) {
         if (notice != null) {
             delay(4000)
-            onNoticeShown()
+            controller.notice = null
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color.Black).clipToBounds().then(if (state.playing) Modifier.keepScreenOn() else Modifier),
+        contentAlignment = Alignment.Center) {
         val ratio = if (state.videoWidth > 0 && state.videoHeight > 0) {
             state.videoWidth.toFloat() / state.videoHeight
         } else {
@@ -253,90 +261,96 @@ fun PlayerScreen(
                 // Soft scrims top and bottom keep the picture visible instead of dimming all of it.
                 Box(
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.3f)
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent))),
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))),
                 )
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.35f)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))),
                 )
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Box(Modifier.fillMaxSize().then(if (inline) Modifier else Modifier.safeDrawingPadding())) {
                     if (locked) {
-                        RoundButton(size = 56, onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
-                            Icon(AppIcons.Lock, "Unlock", tint = Aether.Cyan, modifier = Modifier.size(24.dp))
+                        GlassButton(size = 56, onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
+                            Icon(AppIcons.Lock, "Unlock", tint = Aether.Cyan, modifier = Modifier.size(iconDp(24)))
                         }
                     } else {
-                    Row(
-                        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RoundButton(size = 36, onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                        )
-                        PillButton("${speed.toString().removeSuffix(".0")}x") {
-                            speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
-                            engine.setSpeed(speed)
-                        }
-                        PillButton(if (zoom > 1f) "Fill" else "Fit") { zoom = if (zoom > 1f) 1f else fillZoom }
-                        PillButton("Rotate", onRotate)
-                        Spacer(Modifier.width(6.dp))
-                        RoundButton(size = 34, onClick = { locked = true; controls = true }) {
-                            Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(17.dp))
-                        }
-                    }
-                    Box(Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 12.dp)) {
-                        EngineMenu(engine, choice, onEngine, onDecoder)
-                    }
-
-                    Row(
-                        Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RoundButton(size = 44, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
-                            Icon(AppIcons.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
-                        RoundButton(size = 60, background = Aether.Cyan, onClick = { if (state.playing) engine.pause() else engine.play() }) {
-                            Icon(
-                                if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
-                                if (state.playing) "Pause" else "Play",
-                                tint = Aether.Oled, modifier = Modifier.size(30.dp),
+                        Row(
+                            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onBack != null) {
+                                GlassButton(size = 40, onClick = onBack) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(iconDp(20)))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(
+                                controller.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                             )
+                            EngineMenu(engine, controller)
                         }
-                        RoundButton(size = 44, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
-                            Icon(
-                                AppIcons.Replay10, "Forward 10 seconds", tint = Color.White,
-                                modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f),
-                            )
-                        }
-                    }
 
-                    Row(
-                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp)).background(Aether.Oled.copy(alpha = 0.72f))
-                            .border(1.dp, Aether.Border, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(formatDuration(position), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        SeekBar(
-                            fraction = if (state.durationMs > 0) position.toFloat() / state.durationMs else 0f,
-                            onSeek = {
-                                scrubbing = true
-                                position = (it * state.durationMs).toLong()
-                                engine.seekTo(position, exact = false)
-                            },
-                            onSeekEnd = {
-                                engine.seekTo(position)
-                                scrubbing = false
-                            },
-                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                        )
-                        Text(formatDuration(state.durationMs), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text(formatDuration(position), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                SeekBar(
+                                    fraction = if (state.durationMs > 0) position.toFloat() / state.durationMs else 0f,
+                                    onSeek = {
+                                        scrubbing = true
+                                        position = (it * state.durationMs).toLong()
+                                        engine.seekTo(position, exact = false)
+                                    },
+                                    onSeekEnd = {
+                                        engine.seekTo(position)
+                                        scrubbing = false
+                                    },
+                                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                )
+                                Text(formatDuration(state.durationMs), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                GlassButton(size = 48, tint = Aether.Cyan, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                                    Icon(
+                                        if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
+                                        if (state.playing) "Pause" else "Play",
+                                        tint = Color.White, modifier = Modifier.size(iconDp(26)),
+                                    )
+                                }
+                                GlassButton(size = 42, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
+                                    Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(iconDp(21)))
+                                }
+                                GlassButton(size = 42, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
+                                    Icon(
+                                        AppIcons.Replay10, "Forward ${Settings.skipSeconds.value} seconds", tint = Color.White,
+                                        modifier = Modifier.size(iconDp(21)).graphicsLayer(scaleX = -1f),
+                                    )
+                                }
+                                GlassPill("${speed.toString().removeSuffix(".0")}x") {
+                                    speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
+                                    engine.setSpeed(speed)
+                                }
+                                GlassPill(if (zoom > 1f) "Fill" else "Fit") { zoom = if (zoom > 1f) 1f else fillZoom }
+                                if (!inline) GlassPill("Rotate", onRotate)
+                                GlassButton(size = 42, onClick = { locked = true; controls = true }) {
+                                    Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(iconDp(19)))
+                                }
+                                if (onFullscreen != null) {
+                                    GlassButton(size = 42, onClick = onFullscreen) {
+                                        Icon(
+                                            if (inline) AppIcons.Fullscreen else AppIcons.FullscreenExit,
+                                            if (inline) "Full screen" else "Exit full screen",
+                                            tint = Color.White, modifier = Modifier.size(iconDp(21)),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -344,8 +358,51 @@ fun PlayerScreen(
     }
 }
 
+private fun iconDp(base: Int) = com.gray.player.iconSize(base)
+
+/** Frosted-glass circle: a translucent white wash with a bright rim, readable over any frame. */
 @Composable
-private fun EngineMenu(engine: Engine, choice: EngineKind, onEngine: (EngineKind) -> Unit, onDecoder: (Decoder) -> Unit) {
+private fun GlassButton(
+    size: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+    content: @Composable () -> Unit,
+) {
+    val g = Settings.glassStrength.value
+    val wash = tint ?: Color.White
+    Box(
+        modifier
+            .size((size * Settings.controlScale.value).dp)
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(wash.copy(alpha = g + 0.12f), wash.copy(alpha = g * 0.4f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun GlassPill(label: String, onClick: () -> Unit) {
+    val g = Settings.glassStrength.value
+    val shape = RoundedCornerShape(50)
+    Text(
+        label,
+        color = Color.White,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = g + 0.12f), Color.White.copy(alpha = g * 0.4f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = (9 * Settings.controlScale.value).dp),
+    )
+}
+
+@Composable
+private fun EngineMenu(engine: Engine, controller: PlaybackController) {
+    val choice = controller.choice
     var open by remember { mutableStateOf(false) }
     Box {
         Text(
@@ -365,7 +422,7 @@ private fun EngineMenu(engine: Engine, choice: EngineKind, onEngine: (EngineKind
                 DropdownMenuItem(
                     text = { Text(kind.label) },
                     leadingIcon = { if (kind == choice) Icon(Icons.Filled.Check, null) },
-                    onClick = { open = false; onEngine(kind) },
+                    onClick = { open = false; controller.onEngineChosen(kind, engine.positionMs) },
                 )
             }
             HorizontalDivider()
@@ -374,43 +431,11 @@ private fun EngineMenu(engine: Engine, choice: EngineKind, onEngine: (EngineKind
                 DropdownMenuItem(
                     text = { Text(d.label) },
                     leadingIcon = { if (d == engine.decoder) Icon(Icons.Filled.Check, null) },
-                    onClick = { open = false; onDecoder(d) },
+                    onClick = { open = false; controller.onDecoderChosen(engine.kind, d, engine.positionMs) },
                 )
             }
         }
     }
-}
-
-@Composable
-private fun RoundButton(
-    size: Int = 52,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    background: Color = Aether.Oled.copy(alpha = 0.6f),
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier.size((size * Settings.controlScale.value).dp).clip(CircleShape).background(background)
-            .border(1.dp, Aether.BorderHi, CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
-
-@Composable
-private fun PillButton(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        color = Color.White,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
-            .padding(start = 6.dp)
-            .clip(RoundedCornerShape(50))
-            .background(Aether.Oled.copy(alpha = 0.6f))
-            .border(1.dp, Aether.BorderHi, RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
 }
 
 @Composable

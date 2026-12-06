@@ -29,24 +29,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import com.gray.player.Aether
+import com.gray.player.iconSize
 
 /** Screen header from the design: gradient badge, title, storage pill. */
 @Composable
 fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
-            IconButton(onClick = onBack, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Aether.Text)
+            IconButton(onClick = onBack, modifier = Modifier.size(iconSize(32))) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Aether.Text, modifier = Modifier.size(iconSize(24)))
             }
         } else {
             val shape = RoundedCornerShape(10.dp)
             Box(
-                Modifier.size(30.dp).clip(shape)
+                Modifier.size(iconSize(32)).clip(shape)
                     .background(Brush.linearGradient(listOf(Aether.Indigo.copy(alpha = 0.24f), Aether.Cyan.copy(alpha = 0.24f))))
                     .border(1.dp, Aether.Indigo.copy(alpha = 0.42f), shape),
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = Aether.Indigo, modifier = Modifier.size(17.dp)) }
+            ) { Icon(icon, null, tint = Aether.Indigo, modifier = Modifier.size(iconSize(18))) }
         }
         Spacer(Modifier.width(10.dp))
         Text(
@@ -76,5 +91,30 @@ fun StoragePill() {
         Box(Modifier.size(6.dp).clip(CircleShape).background(Aether.Cyan))
         Spacer(Modifier.width(7.dp))
         Text(text, color = Aether.Sub, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/**
+ * A top bar that slides away as the list scrolls down and comes back as soon as you scroll up.
+ * [content] gets the bar's height to use as top padding.
+ */
+@Composable
+fun CollapsingHeader(header: @Composable () -> Unit, content: @Composable (Dp) -> Unit) {
+    var height by remember { mutableIntStateOf(0) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                offset = (offset + available.y).coerceIn(-height.toFloat(), 0f)
+                return Offset.Zero
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(connection)) {
+        content(with(LocalDensity.current) { height.toDp() })
+        Box(
+            Modifier.fillMaxWidth().onSizeChanged { height = it.height }
+                .graphicsLayer { translationY = offset }.background(Aether.Oled),
+        ) { header() }
     }
 }

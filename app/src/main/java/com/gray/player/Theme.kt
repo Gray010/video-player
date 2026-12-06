@@ -1,5 +1,6 @@
 package com.gray.player
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
@@ -115,3 +116,6 @@ fun PillText(text: String, modifier: Modifier = Modifier, color: Color = Aether.
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
+
+/** Icon size scaled by the "Icon size" setting. */
+fun iconSize(base: Int): Dp = (base * Settings.iconScale.value).dp

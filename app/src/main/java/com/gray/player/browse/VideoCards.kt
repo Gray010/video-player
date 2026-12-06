@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.gray.player.Aether
+import com.gray.player.iconSize
 import com.gray.player.Settings
 import com.gray.player.data.Folder
 import com.gray.player.data.Progress
@@ -64,17 +66,27 @@ fun Thumbnail(
 ) {
     val watched = progress?.watched == true
     val shape = RoundedCornerShape(radius)
+    val fit = Settings.thumbFit.value == "Fit"
     Box(
         modifier
-            .aspectRatio(Settings.thumbRatio)
+            .aspectRatio(Settings.thumbRatio(video.width, video.height))
             .clip(shape)
-            .background(Aether.Card)
+            .background(if (fit) Color.Black else Aether.Card)
             .border(if (selected == true) 2.dp else 1.dp, if (selected == true) Aether.Cyan else Aether.Border, shape),
     ) {
+        // Fit shows the whole frame; the blurred copy behind fills the bars (blur needs Android 12+, else black).
+        if (fit && Settings.thumbBackdrop.value == "Blur") {
+            AsyncImage(
+                model = Thumb(video.uri),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(18.dp).alpha(0.55f),
+            )
+        }
         AsyncImage(
             model = Thumb(video.uri),
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
             modifier = Modifier.fillMaxSize().alpha(if (watched && Settings.dimWatched.value) 0.5f else 1f),
         )
         if (Settings.showResumeBar.value && progress != null && !watched && progress.fraction > 0.01f) {
@@ -112,21 +124,28 @@ fun videoMeta(video: Video, progress: Progress?, sizeText: String): AnnotatedStr
 }
 
 @Composable
-private fun TitleAndMeta(title: String, meta: AnnotatedString, modifier: Modifier, maxLines: Int = 1) {
+private fun TitleAndMeta(title: String, meta: AnnotatedString, modifier: Modifier, maxLines: Int = 1, label: String? = null) {
     Column(modifier) {
         Text(
             title, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium,
             maxLines = maxLines, overflow = TextOverflow.Ellipsis,
         )
+        if (label != null) ParentLabel(label)
         Spacer(Modifier.height(2.dp))
         Text(meta, color = Aether.Sub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** The folder a folder lives in, shown under its name. */
+@Composable
+fun ParentLabel(parent: String) {
+    Text("in $parent", color = Aether.Indigo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
 @Composable
 private fun MoreButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
-        Icon(Icons.Filled.MoreVert, "More", tint = Aether.Dim, modifier = Modifier.size(18.dp))
+    IconButton(onClick = onClick, modifier = Modifier.size(iconSize(30))) {
+        Icon(Icons.Filled.MoreVert, "More", tint = Aether.Sub, modifier = Modifier.size(iconSize(18)))
     }
 }
 
@@ -214,13 +233,14 @@ fun FolderTile(folder: Folder, hidden: Boolean, unwatched: Int, onClick: () -> U
                 .border(1.dp, Aether.Border, TileShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AppIcons.Folder, null, tint = Aether.folderColor(folder.name), modifier = Modifier.size(30.dp))
+            Icon(AppIcons.Folder, null, tint = Aether.folderColor(folder.name), modifier = Modifier.size(iconSize(38)))
         }
         Row(Modifier.padding(start = 2.dp, top = 8.dp), verticalAlignment = Alignment.Top) {
             TitleAndMeta(
                 folder.name,
                 folderMeta(folder, Formatter.formatShortFileSize(context, folder.totalSize), unwatched, hidden),
                 Modifier.weight(1f),
+                label = folder.parent,
             )
             MoreButton(onMore)
         }
@@ -236,12 +256,13 @@ fun FolderRow(folder: Folder, hidden: Boolean, unwatched: Int, onClick: () -> Un
             .combinedClickable(onClick = onClick, onLongClick = onMore).alpha(if (hidden) 0.45f else 1f).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FolderIconBox(folder, 44.dp, 22.dp)
+        FolderIconBox(folder, iconSize(44), iconSize(24))
         Spacer(Modifier.width(12.dp))
         TitleAndMeta(
             folder.name,
             folderMeta(folder, Formatter.formatShortFileSize(context, folder.totalSize), unwatched, hidden),
             Modifier.weight(1f),
+            label = folder.parent,
         )
         MoreButton(onMore)
     }

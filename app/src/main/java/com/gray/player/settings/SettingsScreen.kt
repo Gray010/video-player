@@ -46,6 +46,7 @@ import com.gray.player.Aether
 import com.gray.player.SectionLabel
 import com.gray.player.Settings
 import com.gray.player.browse.ScreenHeader
+import com.gray.player.browse.CollapsingHeader
 import com.gray.player.browse.SeekBar
 import com.gray.player.data.Layout
 import com.gray.player.data.SortBy
@@ -53,6 +54,8 @@ import com.gray.player.data.Store
 import com.gray.player.player.Decoder
 import com.gray.player.player.EngineKind
 import kotlin.math.roundToInt
+import android.widget.Toast
+import coil3.SingletonImageLoader
 
 /** Every option in one place. Changes apply at once and are saved. */
 @Composable
@@ -62,8 +65,8 @@ fun SettingsScreen(store: Store) {
     val sort by store.sort.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { ScreenHeader("Settings", Icons.Filled.SettingsIcon) }
+    CollapsingHeader(header = { ScreenHeader("Settings", Icons.Filled.SettingsIcon) }) { top ->
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 32.dp)) {
 
         item { Section("Playback") }
         item {
@@ -79,7 +82,7 @@ fun SettingsScreen(store: Store) {
         item { Toggle("Switch when playback stutters", "Steps to a lighter decoder if frames keep dropping", Settings.switchOnStutter) }
         item { Toggle("Remember what works", "Per file and per file type", Settings.rememberEngine) }
         item { Toggle("Cool down when warm", "Uses the lightest decoder if the phone heats up", Settings.thermalBackoff) }
-        item { Toggle("Resume where you left off", null, Settings.resume) }
+        item { Choice("Part-watched videos", null, listOf("Ask" to "Ask", "Resume" to "Resume", "Start" to "Start over"), Settings.resumeMode) }
         item { Toggle("Rotate to fit the video", null, Settings.autoRotate) }
         item { IntSlider("Double-tap skip", Settings.skipSeconds, 5..60, step = 5) { "$it s" } }
         item { FloatSlider("Hold speed", Settings.holdSpeed, 1.25f..4f, step = 0.25f) { "${fmt(it)}×" } }
@@ -115,13 +118,30 @@ fun SettingsScreen(store: Store) {
             )
         }
         item { IntSlider("Thumbnail size", Settings.tileMinWidth, 110..280, step = 10) { "$it dp" } }
-        item { Choice("Thumbnail shape", null, listOf("16:10", "16:9", "4:3", "1:1").map { it to it }, Settings.thumbAspect) }
+
         item { Toggle("Show New / Watched labels", null, Settings.showLabels) }
         item { IntSlider("\"New\" for", Settings.newDays, 1..30) { "$it days" } }
         item { Toggle("Show resume bars", null, Settings.showResumeBar) }
         item { Toggle("Dim watched videos", null, Settings.dimWatched) }
         item { Toggle("Show hidden folders", null, Settings.showHidden) }
         item { Toggle("Play preview automatically", "In the ⋮ preview sheet, muted", Settings.previewAutoplay) }
+
+        item { Section("Thumbnails") }
+        item { Choice("Show", null, listOf("Fit" to "Whole frame", "Crop" to "Fill tile (crop)"), Settings.thumbFit) }
+        item { Choice("Tile shape", null, listOf("16:10", "16:9", "4:3", "1:1", "Original").map { it to it }, Settings.thumbAspect) }
+        item {
+            Choice(
+                "Empty space around the frame", "Blur needs Android 12 or newer",
+                listOf("Black" to "Black", "Blur" to "Blurred frame"), Settings.thumbBackdrop,
+            )
+        }
+        item { IntSlider("Frame from", Settings.thumbFrame, 0..90, step = 5) { if (it == 0) "System pick" else "$it% in" } }
+        item {
+            Action("Rebuild thumbnails", "Clears Aether's thumbnail cache") {
+                SingletonImageLoader.get(context).let { it.memoryCache?.clear(); it.diskCache?.clear() }
+                Toast.makeText(context, "Thumbnails will reload", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         item { Section("Appearance") }
         item { Swatches("Accent", Settings.accent) }
@@ -130,6 +150,8 @@ fun SettingsScreen(store: Store) {
         item { IntSlider("Corner roundness", Settings.cornerRadius, 0..28, step = 2) { "$it dp" } }
         item { IntSlider("Seekbar thickness", Settings.seekThickness, 2..8) { "$it dp" } }
         item { FloatSlider("Player button size", Settings.controlScale, 0.8f..1.4f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
+        item { FloatSlider("Icon size", Settings.iconScale, 0.9f..1.6f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
+        item { FloatSlider("Player glass strength", Settings.glassStrength, 0.05f..0.4f, step = 0.01f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Text size", Settings.textScale, 0.85f..1.25f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
 
         item { Section("Reset") }
@@ -140,6 +162,7 @@ fun SettingsScreen(store: Store) {
             }
         }
         item { Action("Reset all settings", "Back to the defaults", color = Color(0xFFF87171)) { confirmReset = true } }
+    }
     }
 
     if (confirmReset) {

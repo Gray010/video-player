@@ -42,4 +42,7 @@ data class Folder(
 ) {
     val totalSize: Long get() = videos.sumOf { it.size }
     val latest: Video get() = videos.maxBy { it.dateAdded }
+
+    /** The folder this one sits in, e.g. "Movies" for Movies/Trips/; top-level folders sit in storage. */
+    val parent: String get() = path.trim('/').split('/').dropLast(1).lastOrNull()?.takeIf { it.isNotBlank() } ?: "Internal storage"
 }

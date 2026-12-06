@@ -63,7 +63,8 @@ object Settings {
     val switchOnStutter = Setting("switch_on_stutter", true)
     val rememberEngine = Setting("remember_engine", true)
     val thermalBackoff = Setting("thermal_backoff", true)
-    val resume = Setting("resume", true)
+    /** On tapping a part-watched video: "Ask", "Resume" or "Start" over. */
+    val resumeMode = Setting("resume_mode", "Ask")
     val autoRotate = Setting("auto_rotate", true)
     val skipSeconds = Setting("skip_seconds", 10)
     val holdSpeed = Setting("hold_speed", 2f)
@@ -83,6 +84,9 @@ object Settings {
     val showHidden = Setting("show_hidden", false)
     val tileMinWidth = Setting("tile_min_width", 160)
     val thumbAspect = Setting("thumb_aspect", "16:10")
+    val thumbFit = Setting("thumb_fit", "Fit")
+    val thumbBackdrop = Setting("thumb_backdrop", "Black")
+    val thumbFrame = Setting("thumb_frame", 0)
     val showResumeBar = Setting("show_resume_bar", true)
     val showLabels = Setting("show_labels", true)
     val dimWatched = Setting("dim_watched", true)
@@ -97,6 +101,12 @@ object Settings {
     val seekThickness = Setting("seek_thickness", 3)
     val controlScale = Setting("control_scale", 1f)
     val textScale = Setting("text_scale", 1f)
+    val iconScale = Setting("icon_scale", 1.25f)
+    val glassStrength = Setting("glass_strength", 0.18f)
+
+    /** Tile shape for [video]-sized frames; "Original" follows each video's own shape. */
+    fun thumbRatio(width: Int, height: Int): Float =
+        if (thumbAspect.value == "Original" && width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.5f, 2.4f) else thumbRatio
 
     val thumbRatio: Float
         get() = when (thumbAspect.value) {
