@@ -1,6 +1,7 @@
 package com.gray.player.browse
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -24,8 +25,22 @@ object AppIcons {
         "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
     )
 
+    /** Aether logo: a hexagon ring. */
+    val Logo = icon("Aether", "M12 2l8.66 5v10L12 22l-8.66-5V7z M12 5.3L6.2 8.65v6.7L12 18.7l5.8-3.35v-6.7z")
+    val Home = icon("Home", "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z")
+    val Play = icon("Play", "M8 5v14l11-7z")
+    val Web = icon(
+        "Web",
+        "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm16 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM4 18a2 2 0 1 0 0 4 " +
+            "2 2 0 0 0 0-4zm16 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.4 5.4l4.3 4.3-.7.7-4.3-4.3zm13.2 0l.7.7-4.3 4.3-.7-.7zM9 13.6l.7.7" +
+            "-4.3 4.3-.7-.7zm6 0l4.3 4.3-.7.7-4.3-4.3z",
+    )
+    val Lock = icon("Lock", "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z")
+    val LockOpen = icon("LockOpen", "M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z")
+
+    // Even-odd so paths with an inner cut-out (the logo ring) stay hollow.
     private fun icon(name: String, path: String) =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-            .addPath(addPathNodes(path), fill = SolidColor(Color.Black))
+            .addPath(addPathNodes(path), pathFillType = PathFillType.EvenOdd, fill = SolidColor(Color.Black))
             .build()
 }

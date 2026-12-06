@@ -1,6 +1,6 @@
-# Player
+# Aether
 
-An Android video player for your own files and streams, built with Kotlin and Jetpack Compose.
+Aether is an Android video player for your own files and streams, built with Kotlin and Jetpack Compose.
 
 - **Two engines:** Media3 (ExoPlayer) for light, hardware playback, and mpv (FFmpeg + libass) for everything else.
   **Auto** starts on Media3 and moves to mpv at the same position if Media3 can't play the file.

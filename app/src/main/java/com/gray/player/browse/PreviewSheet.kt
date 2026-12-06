@@ -1,5 +1,6 @@
 package com.gray.player.browse
 
+import android.content.Intent
 import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +48,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import com.gray.player.Aether
 import com.gray.player.data.Video
 import kotlinx.coroutines.delay
 
@@ -82,7 +86,7 @@ fun PreviewSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Aether.Card) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color.Black),
@@ -121,15 +125,25 @@ fun PreviewSheet(
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onPlay, modifier = Modifier.weight(1f)) {
+                Button(
+                    onClick = onPlay,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Aether.Cyan, contentColor = Aether.Oled),
+                ) {
                     Icon(Icons.Filled.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
                     Text(if (resumeMs > 0) "Resume ${formatDuration(resumeMs)}" else "Play")
                 }
                 OutlinedButton(onClick = onToggleFavorite) {
-                    Icon(if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (favorite) "Favorited" else "Favorite")
+                    Icon(if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (favorite) "Unfavorite" else "Favorite")
+                }
+                OutlinedButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).setType("video/*")
+                        .putExtra(Intent.EXTRA_STREAM, video.uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(send, null))
+                }) {
+                    Icon(Icons.Filled.Share, "Share")
                 }
             }
             Spacer(Modifier.height(24.dp))

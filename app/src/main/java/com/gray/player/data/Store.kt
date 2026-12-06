@@ -54,6 +54,11 @@ class Store(context: Context) {
     )
     val layout: StateFlow<Layout> = _layout.asStateFlow()
 
+    private val _recent = MutableStateFlow(prefs.getString("recent", null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty())
+
+    /** Keys of the most recently played videos, newest first. */
+    val recent: StateFlow<List<String>> = _recent.asStateFlow()
+
     fun toggleFavorite(key: String) = toggle(_favorites, "favorites", key)
     fun toggleHidden(folderId: String) = toggle(_hidden, "hidden", folderId)
 
@@ -76,6 +81,8 @@ class Store(context: Context) {
         if (durationMs <= 0) return
         _progress.update { it + (key to Progress(positionMs, durationMs)) }
         positions.edit { putString(key, "$positionMs/$durationMs") }
+        _recent.update { (listOf(key) + (it - key)).take(30) }
+        prefs.edit { putString("recent", _recent.value.joinToString("\n")) }
     }
 
     /** Where to resume, or 0 when the video is new or was watched to the end. */

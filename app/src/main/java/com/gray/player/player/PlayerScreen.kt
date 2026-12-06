@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gray.player.Aether
 import com.gray.player.browse.AppIcons
 import com.gray.player.browse.SeekBar
 import com.gray.player.browse.formatDuration
@@ -102,6 +105,7 @@ fun PlayerScreen(
     var zoom by remember { mutableFloatStateOf(1f) }
     var speed by remember { mutableFloatStateOf(1f) }
     var boosted by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.videoWidth, state.videoHeight) {
         if (state.videoWidth > 0 && state.videoHeight > 0) onVideoSize(state.videoWidth, state.videoHeight)
@@ -150,6 +154,7 @@ fun PlayerScreen(
                     detectTapGestures(
                         onTap = { controls = !controls },
                         onDoubleTap = { at ->
+                            if (locked) return@detectTapGestures
                             when {
                                 at.x < size.width / 3f -> {
                                     engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0))
@@ -163,6 +168,7 @@ fun PlayerScreen(
                             }
                         },
                         onLongPress = {
+                            if (locked) return@detectTapGestures
                             boosted = true
                             engine.setSpeed(2f)
                             overlay = "2× speed"
@@ -180,6 +186,7 @@ fun PlayerScreen(
                 .pointerInput(engine) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        if (locked) return@awaitEachGesture
                         var mode = Drag.NONE
                         var total = Offset.Zero
                         val startPos = engine.positionMs
@@ -252,53 +259,68 @@ fun PlayerScreen(
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))),
                 )
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    if (locked) {
+                        RoundButton(size = 56, onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
+                            Icon(AppIcons.Lock, "Unlock", tint = Aether.Cyan, modifier = Modifier.size(24.dp))
+                        }
+                    } else {
                     Row(
-                        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                        RoundButton(size = 36, onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
                         Text(
-                            title.substringBeforeLast('.'), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                            title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                         )
+                        PillButton("${speed.toString().removeSuffix(".0")}x") {
+                            speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
+                            engine.setSpeed(speed)
+                        }
+                        PillButton(if (zoom > 1f) "Fill" else "Fit") { zoom = if (zoom > 1f) 1f else fillZoom }
+                        PillButton("Rotate", onRotate)
+                        Spacer(Modifier.width(6.dp))
+                        RoundButton(size = 34, onClick = { locked = true; controls = true }) {
+                            Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    Box(Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 12.dp)) {
                         EngineMenu(engine, choice, onEngine, onDecoder)
                     }
 
                     Row(
                         Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(40.dp),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundButton(onClick = { engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0)) }) {
-                            Icon(AppIcons.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(28.dp))
+                        RoundButton(size = 44, onClick = { engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0)) }) {
+                            Icon(AppIcons.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
-                        RoundButton(size = 76, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                        RoundButton(size = 60, background = Aether.Cyan, onClick = { if (state.playing) engine.pause() else engine.play() }) {
                             Icon(
                                 if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
                                 if (state.playing) "Pause" else "Play",
-                                tint = Color.White, modifier = Modifier.size(42.dp),
+                                tint = Aether.Oled, modifier = Modifier.size(30.dp),
                             )
                         }
-                        RoundButton(onClick = { engine.seekTo(engine.positionMs + SKIP_MS) }) {
+                        RoundButton(size = 44, onClick = { engine.seekTo(engine.positionMs + SKIP_MS) }) {
                             Icon(
                                 AppIcons.Replay10, "Forward 10 seconds", tint = Color.White,
-                                modifier = Modifier.size(28.dp).graphicsLayer(scaleX = -1f),
+                                modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f),
                             )
                         }
                     }
 
-                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(formatDuration(position), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(" / ${formatDuration(state.durationMs)}", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                            Spacer(Modifier.weight(1f))
-                            PillButton("Rotate", onRotate)
-                            PillButton(if (zoom > 1f) "Fit" else "Fill") { zoom = if (zoom > 1f) 1f else fillZoom }
-                            PillButton("${speed.toString().removeSuffix(".0")}×") {
-                                speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
-                                engine.setSpeed(speed)
-                            }
-                        }
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp)).background(Aether.Oled.copy(alpha = 0.72f))
+                            .border(1.dp, Aether.Border, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(formatDuration(position), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         SeekBar(
                             fraction = if (state.durationMs > 0) position.toFloat() / state.durationMs else 0f,
                             onSeek = {
@@ -310,7 +332,10 @@ fun PlayerScreen(
                                 engine.seekTo(position)
                                 scrubbing = false
                             },
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                         )
+                        Text(formatDuration(state.durationMs), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
                     }
                 }
             }
@@ -356,9 +381,16 @@ private fun EngineMenu(engine: Engine, choice: EngineKind, onEngine: (EngineKind
 }
 
 @Composable
-private fun RoundButton(size: Int = 52, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun RoundButton(
+    size: Int = 52,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    background: Color = Aether.Oled.copy(alpha = 0.6f),
+    content: @Composable () -> Unit,
+) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onClick),
+        modifier.size(size.dp).clip(CircleShape).background(background)
+            .border(1.dp, Aether.BorderHi, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -373,7 +405,8 @@ private fun PillButton(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .padding(start = 6.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.14f))
+            .background(Aether.Oled.copy(alpha = 0.6f))
+            .border(1.dp, Aether.BorderHi, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )

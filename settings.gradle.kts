@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "video-player"
+rootProject.name = "aether"
 include(":app")
