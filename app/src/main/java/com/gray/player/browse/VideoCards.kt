@@ -45,13 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.gray.player.Aether
+import com.gray.player.Settings
 import com.gray.player.data.Folder
 import com.gray.player.data.Progress
 import com.gray.player.data.Video
 
-private const val NEW_FOR_MS = 7 * DateUtils.DAY_IN_MILLIS
-val TileShape = RoundedCornerShape(14.dp)
-val CardShape = RoundedCornerShape(16.dp)
+val TileShape get() = RoundedCornerShape(Settings.cornerRadius.value.dp)
+val CardShape get() = RoundedCornerShape((Settings.cornerRadius.value + 2).dp)
 
 /** Clean 16:10 frame: no text on the picture, only a thin resume line. */
 @Composable
@@ -59,14 +59,14 @@ fun Thumbnail(
     video: Video,
     progress: Progress?,
     modifier: Modifier = Modifier,
-    radius: Dp = 14.dp,
+    radius: Dp = Settings.cornerRadius.value.dp,
     selected: Boolean? = null,
 ) {
     val watched = progress?.watched == true
     val shape = RoundedCornerShape(radius)
     Box(
         modifier
-            .aspectRatio(16f / 10f)
+            .aspectRatio(Settings.thumbRatio)
             .clip(shape)
             .background(Aether.Card)
             .border(if (selected == true) 2.dp else 1.dp, if (selected == true) Aether.Cyan else Aether.Border, shape),
@@ -75,9 +75,9 @@ fun Thumbnail(
             model = Thumb(video.uri),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(if (watched) 0.5f else 1f),
+            modifier = Modifier.fillMaxSize().alpha(if (watched && Settings.dimWatched.value) 0.5f else 1f),
         )
-        if (progress != null && !watched && progress.fraction > 0.01f) {
+        if (Settings.showResumeBar.value && progress != null && !watched && progress.fraction > 0.01f) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.2f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress.fraction).background(Aether.Indigo))
             }
@@ -96,8 +96,9 @@ fun Thumbnail(
 }
 
 fun videoMeta(video: Video, progress: Progress?, sizeText: String): AnnotatedString = buildAnnotatedString {
-    val isNew = progress == null && System.currentTimeMillis() - video.dateAdded < NEW_FOR_MS
+    val isNew = progress == null && System.currentTimeMillis() - video.dateAdded < Settings.newDays.value * DateUtils.DAY_IN_MILLIS
     when {
+        !Settings.showLabels.value -> Unit
         progress?.watched == true -> withStyle(SpanStyle(color = Aether.Emerald)) { append("Watched • ") }
         isNew -> withStyle(SpanStyle(color = Aether.Cyan, fontWeight = FontWeight.SemiBold)) { append("New • ") }
     }
@@ -209,7 +210,7 @@ fun FolderTile(folder: Folder, hidden: Boolean, unwatched: Int, onClick: () -> U
         Modifier.clip(TileShape).combinedClickable(onClick = onClick, onLongClick = onMore).alpha(if (hidden) 0.45f else 1f),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(TileShape).background(Aether.Card)
+            Modifier.fillMaxWidth().aspectRatio(Settings.thumbRatio).clip(TileShape).background(Aether.Card)
                 .border(1.dp, Aether.Border, TileShape),
             contentAlignment = Alignment.Center,
         ) {

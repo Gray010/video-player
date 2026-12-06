@@ -1,5 +1,6 @@
 package com.gray.player.player
 
+import com.gray.player.Settings
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -34,7 +35,9 @@ class MpvEngine(
     private val vo = if (decoder == Decoder.HARDWARE) "mediacodec_embed" else "gpu"
 
     private val mpv = (MPVLib.create(context) ?: error("libmpv failed to start")).apply {
-        setOptionString("profile", "fast")
+        // Quality extras are opt-in: they cost battery and heat.
+        setOptionString("profile", if (Settings.mpvHighQuality.value) "high-quality" else "fast")
+        if (Settings.mpvDeband.value) setOptionString("deband", "yes")
         setOptionString("vo", vo)
         setOptionString("gpu-context", "android")
         setOptionString("opengl-es", "yes")

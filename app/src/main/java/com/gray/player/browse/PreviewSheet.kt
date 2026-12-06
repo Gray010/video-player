@@ -1,5 +1,6 @@
 package com.gray.player.browse
 
+import com.gray.player.Settings
 import android.content.Intent
 import android.view.TextureView
 import androidx.compose.foundation.background
@@ -74,7 +75,7 @@ fun PreviewSheet(
             setSeekParameters(SeekParameters.CLOSEST_SYNC)
             setMediaItem(MediaItem.fromUri(video.uri), video.durationMs / 5)
             prepare()
-            playWhenReady = true
+            playWhenReady = Settings.previewAutoplay.value
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }

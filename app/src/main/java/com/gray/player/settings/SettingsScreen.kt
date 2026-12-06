@@ -1,0 +1,270 @@
+package com.gray.player.settings
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings as SettingsIcon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gray.player.Aether
+import com.gray.player.SectionLabel
+import com.gray.player.Settings
+import com.gray.player.browse.ScreenHeader
+import com.gray.player.browse.SeekBar
+import com.gray.player.data.Layout
+import com.gray.player.data.SortBy
+import com.gray.player.data.Store
+import com.gray.player.player.Decoder
+import com.gray.player.player.EngineKind
+import kotlin.math.roundToInt
+
+/** Every option in one place. Changes apply at once and are saved. */
+@Composable
+fun SettingsScreen(store: Store) {
+    val context = LocalContext.current
+    val layout by store.layout.collectAsStateWithLifecycle()
+    val sort by store.sort.collectAsStateWithLifecycle()
+    var confirmReset by remember { mutableStateOf(false) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { ScreenHeader("Settings", Icons.Filled.SettingsIcon) }
+
+        item { Section("Playback") }
+        item {
+            Choice(
+                "Engine", "Auto picks per file; the others always use that engine",
+                EngineKind.entries.map { it.name to it.label }, Settings.defaultEngine,
+            )
+        }
+        if (Settings.defaultEngine.value != EngineKind.AUTO.name) {
+            item { Choice("Decoder", null, Decoder.entries.map { it.name to it.label }, Settings.defaultDecoder) }
+        }
+        item { Toggle("Switch engine when a file fails", "Moves to mpv at the same spot", Settings.switchOnError) }
+        item { Toggle("Switch when playback stutters", "Steps to a lighter decoder if frames keep dropping", Settings.switchOnStutter) }
+        item { Toggle("Remember what works", "Per file and per file type", Settings.rememberEngine) }
+        item { Toggle("Cool down when warm", "Uses the lightest decoder if the phone heats up", Settings.thermalBackoff) }
+        item { Toggle("Resume where you left off", null, Settings.resume) }
+        item { Toggle("Rotate to fit the video", null, Settings.autoRotate) }
+        item { IntSlider("Double-tap skip", Settings.skipSeconds, 5..60, step = 5) { "$it s" } }
+        item { FloatSlider("Hold speed", Settings.holdSpeed, 1.25f..4f, step = 0.25f) { "${fmt(it)}×" } }
+        item { IntSlider("Full swipe seeks", Settings.swipeSeekSeconds, 30..600, step = 30) { "$it s" } }
+        item { FloatSlider("Hide controls after", Settings.controlsHideSeconds, 1.5f..10f, step = 0.5f) { "${fmt(it)} s" } }
+
+        item { Section("Gestures") }
+        item { Toggle("Brightness (swipe left side)", null, Settings.gestureBrightness) }
+        item { Toggle("Volume (swipe right side)", null, Settings.gestureVolume) }
+        item { Toggle("Seek (swipe sideways)", null, Settings.gestureSeek) }
+        item { Toggle("Double-tap sides to skip", null, Settings.gestureDoubleTap) }
+        item { Toggle("Pinch to zoom", null, Settings.gesturePinch) }
+        item { Toggle("Hold for faster speed", null, Settings.gestureHold) }
+
+        item { Section("Quality extras (use more battery)") }
+        item { Toggle("High-quality scaling (mpv)", "Sharper upscaling; warmer phone", Settings.mpvHighQuality) }
+        item { Toggle("Deband (mpv)", "Smooths colour banding in dark scenes", Settings.mpvDeband) }
+
+        item { Section("Library") }
+        item { Choice("Open on", null, listOf("HOME" to "Home", "FILES" to "Files", "PLAYER" to "Player", "WEB" to "Web"), Settings.startTab) }
+        item {
+            ChoiceRaw(
+                "Files view", null,
+                listOf(Layout.GRID to "Grid", Layout.LIST to "List", Layout.BIG to "Big"),
+                layout, store::setLayout,
+            )
+        }
+        item {
+            ChoiceRaw(
+                "Sort by", "Tap again to flip the order",
+                listOf(SortBy.DATE to "Recent", SortBy.NAME to "Name", SortBy.SIZE to "Size", SortBy.LENGTH to "Length"),
+                sort, store::setSort,
+            )
+        }
+        item { IntSlider("Thumbnail size", Settings.tileMinWidth, 110..280, step = 10) { "$it dp" } }
+        item { Choice("Thumbnail shape", null, listOf("16:10", "16:9", "4:3", "1:1").map { it to it }, Settings.thumbAspect) }
+        item { Toggle("Show New / Watched labels", null, Settings.showLabels) }
+        item { IntSlider("\"New\" for", Settings.newDays, 1..30) { "$it days" } }
+        item { Toggle("Show resume bars", null, Settings.showResumeBar) }
+        item { Toggle("Dim watched videos", null, Settings.dimWatched) }
+        item { Toggle("Show hidden folders", null, Settings.showHidden) }
+        item { Toggle("Play preview automatically", "In the ⋮ preview sheet, muted", Settings.previewAutoplay) }
+
+        item { Section("Appearance") }
+        item { Swatches("Accent", Settings.accent) }
+        item { Swatches("Play button and highlights", Settings.highlight) }
+        item { Choice("Background", null, listOf("OLED" to "OLED black", "Dark" to "Dark grey"), Settings.background) }
+        item { IntSlider("Corner roundness", Settings.cornerRadius, 0..28, step = 2) { "$it dp" } }
+        item { IntSlider("Seekbar thickness", Settings.seekThickness, 2..8) { "$it dp" } }
+        item { FloatSlider("Player button size", Settings.controlScale, 0.8f..1.4f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
+        item { FloatSlider("Text size", Settings.textScale, 0.85f..1.25f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
+
+        item { Section("Reset") }
+        item {
+            Action("Forget what Auto learned", "Engine picks per file and type, and failed decoders") {
+                store.clearLearned()
+                Toast.makeText(context, "Auto memory cleared", Toast.LENGTH_SHORT).show()
+            }
+        }
+        item { Action("Reset all settings", "Back to the defaults", color = Color(0xFFF87171)) { confirmReset = true } }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset all settings?") },
+            text = { Text("Favorites, hidden folders and watch progress are kept.") },
+            confirmButton = { TextButton(onClick = { confirmReset = false; Settings.resetAll() }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            containerColor = Aether.Card,
+        )
+    }
+}
+
+private fun fmt(f: Float) = "%.2f".format(java.util.Locale.US, f).trimEnd('0').trimEnd('.')
+
+@Composable
+private fun Section(title: String) {
+    SectionLabel(title, Modifier.padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun Label(title: String, subtitle: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, color = Aether.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (subtitle != null) Text(subtitle, color = Aether.Dim, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun Toggle(title: String, subtitle: String?, setting: Settings.Setting<Boolean>) {
+    Row(
+        Modifier.fillMaxWidth().clickable { setting.value = !setting.value }.padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Label(title, subtitle, Modifier.weight(1f))
+        Switch(
+            checked = setting.value,
+            onCheckedChange = { setting.value = it },
+            colors = SwitchDefaults.colors(checkedTrackColor = Aether.Indigo, checkedThumbColor = Aether.Oled),
+        )
+    }
+}
+
+@Composable
+private fun Choice(title: String, subtitle: String?, options: List<Pair<String, String>>, setting: Settings.Setting<String>) =
+    ChoiceRaw(title, subtitle, options, setting.value) { setting.value = it }
+
+@Composable
+private fun <T> ChoiceRaw(title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Label(title, subtitle)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, label) ->
+                val on = value == selected
+                Text(
+                    label,
+                    color = if (on) Aether.Oled else Aether.Sub,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Aether.Indigo else Aether.Pill)
+                        .clickable { onSelect(value) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntSlider(title: String, setting: Settings.Setting<Int>, range: IntRange, step: Int = 1, label: (Int) -> String) {
+    SliderRow(title, label(setting.value), (setting.value - range.first).toFloat() / (range.last - range.first)) { f ->
+        val raw = range.first + f * (range.last - range.first)
+        setting.value = ((raw / step).roundToInt() * step).coerceIn(range.first, range.last)
+    }
+}
+
+@Composable
+private fun FloatSlider(
+    title: String,
+    setting: Settings.Setting<Float>,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    label: (Float) -> String,
+) {
+    val span = range.endInclusive - range.start
+    SliderRow(title, label(setting.value), (setting.value - range.start) / span) { f ->
+        val raw = range.start + f * span
+        setting.value = ((raw / step).roundToInt() * step).coerceIn(range.start, range.endInclusive)
+    }
+}
+
+@Composable
+private fun SliderRow(title: String, valueLabel: String, fraction: Float, onChange: (Float) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(title, null, Modifier.weight(1f))
+            Text(valueLabel, color = Aether.Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        SeekBar(fraction = fraction, onSeek = onChange, onSeekEnd = {})
+    }
+}
+
+@Composable
+private fun Swatches(title: String, setting: Settings.Setting<String>) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Label(title, setting.value)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Aether.choices.forEach { (name, color) ->
+                val on = setting.value == name
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(color)
+                        .border(if (on) 3.dp else 1.dp, if (on) Aether.Text else Aether.Border, CircleShape)
+                        .clickable { setting.value = name },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Action(title: String, subtitle: String, color: Color = Aether.Text, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Text(title, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(subtitle, color = Aether.Dim, fontSize = 12.sp)
+    }
+}

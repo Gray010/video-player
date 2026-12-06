@@ -1,5 +1,6 @@
 package com.gray.player.browse
 
+import com.gray.player.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +89,7 @@ fun BrowseScreen(
 
     var scope by rememberSaveable { mutableIntStateOf(Scope.FOLDERS.ordinal) }
     var query by rememberSaveable { mutableStateOf("") }
-    var showHidden by rememberSaveable { mutableStateOf(false) }
+    val showHidden = Settings.showHidden.value
     var sheet by remember { mutableStateOf<Video?>(null) }
     var renaming by remember { mutableStateOf<Video?>(null) }
     var confirmDelete by remember { mutableStateOf<List<Video>?>(null) }
@@ -163,7 +164,7 @@ fun BrowseScreen(
                     onSelect = { store.setLayout(listOf(Layout.GRID, Layout.LIST, Layout.BIG)[it]) },
                 )
                 Spacer(Modifier.weight(1f))
-                SortMenu(sort, descending, store::setSort, showHidden, onToggleHidden = { showHidden = !showHidden })
+                SortMenu(sort, descending, store::setSort, showHidden, onToggleHidden = { Settings.showHidden.value = !showHidden })
             }
             if (atRoot) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -177,8 +178,8 @@ fun BrowseScreen(
 
         val columns = when (layout) {
             Layout.LIST -> GridCells.Adaptive(400.dp)
-            Layout.GRID -> GridCells.Adaptive(160.dp)
-            Layout.BIG -> GridCells.Adaptive(340.dp)
+            Layout.GRID -> GridCells.Adaptive(Settings.tileMinWidth.value.dp)
+            Layout.BIG -> GridCells.Adaptive((Settings.tileMinWidth.value * 2).dp)
         }
         when {
             videos == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }

@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.gray.player.App
 import com.gray.player.AppTheme
+import com.gray.player.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -92,7 +93,7 @@ class PlayerActivity : ComponentActivity() {
         uri = data
         title = intent.getStringExtra(EXTRA_TITLE) ?: data.lastPathSegment ?: "Video"
         val key = data.toString()
-        val start = store.resumePosition(key)
+        val start = if (Settings.resume.value) store.resumePosition(key) else 0L
         loadJob?.cancel()
         watchJob?.cancel()
         engine?.release()
@@ -101,7 +102,7 @@ class PlayerActivity : ComponentActivity() {
         loadJob = lifecycleScope.launch {
             val p = withContext(Dispatchers.IO) { AutoPicker.probe(this@PlayerActivity, data, title) }
             probe = p
-            val manual = parsePick(store.enginePick("file:$key"))
+            val manual = parsePick(store.enginePick("file:$key")) ?: defaultPick()
             choice = manual?.kind ?: EngineKind.AUTO
             val pick = manual ?: autoPick(key, p)
             pick.warning?.let { notice = it }
@@ -111,10 +112,16 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Auto: what worked for this file before, else for this file type, else the codec probe. */
-    private fun autoPick(key: String, p: Probe): Pick =
-        parsePick(store.enginePick("auto:$key"))
-            ?: parsePick(store.enginePick("type:${p.typeKey}"))
-            ?: AutoPicker.pick(p, store.badDecoders)
+    private fun autoPick(key: String, p: Probe): Pick {
+        if (Settings.rememberEngine.value) {
+            (parsePick(store.enginePick("auto:$key")) ?: parsePick(store.enginePick("type:${p.typeKey}")))?.let { return it }
+        }
+        return AutoPicker.pick(p, store.badDecoders)
+    }
+
+    /** The engine chosen in Settings, when it isn't Auto. */
+    private fun defaultPick(): Pick? = parsePick("${Settings.defaultEngine.value}:${Settings.defaultDecoder.value}")
+        ?.takeIf { it.kind != EngineKind.AUTO }
 
     private fun parsePick(value: String?): Pick? = value?.split(':')?.takeIf { it.size == 2 }?.let {
         runCatching { Pick(EngineKind.valueOf(it[0]), Decoder.valueOf(it[1])) }.getOrNull()
@@ -152,10 +159,10 @@ class PlayerActivity : ComponentActivity() {
         }
         engine = next
         watchJob = lifecycleScope.launch {
-            val s = next.state.first { it.error != null || it.stutter }
+            val s = next.state.first { it.error != null || (it.stutter && Settings.switchOnStutter.value) }
             s.failedDecoder?.let(store::addBadDecoder)
             when {
-                choice != EngineKind.AUTO ->
+                choice != EngineKind.AUTO || (s.error != null && !Settings.switchOnError.value) ->
                     if (s.error != null) notice = "Can't play this file: ${s.error}"
                 s.error != null -> {
                     val fallback = listOf(
@@ -191,6 +198,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun rememberPick(pick: Pair<EngineKind, Decoder>, forType: Boolean) {
+        if (!Settings.rememberEngine.value) return
         val value = "${pick.first.name}:${pick.second.name}"
         uri?.let { store.saveEnginePick("auto:$it", value) }
         if (forType) probe?.let { store.saveEnginePick("type:${it.typeKey}", value) }
@@ -203,6 +211,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         thermalStatus = status
+        if (!Settings.thermalBackoff.value) return
         val current = engine ?: return
         when {
             status >= PowerManager.THERMAL_STATUS_SEVERE ->

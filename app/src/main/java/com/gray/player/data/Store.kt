@@ -76,6 +76,13 @@ class Store(context: Context) {
 
     fun saveEnginePick(key: String, value: String) = prefs.edit { putString("pick:$key", value) }
 
+    /** Forgets what Auto learned: engine picks per file and type, and failed decoders. Manual picks stay. */
+    fun clearLearned() = prefs.edit {
+        prefs.all.keys.filter {
+            it.startsWith("pick:auto:") || it.startsWith("pick:type:") || it.startsWith("fail:") || it == "bad_decoders"
+        }.forEach(::remove)
+    }
+
     fun toggleFavorite(key: String) = toggle(_favorites, "favorites", key)
     fun setFavorite(keys: Collection<String>, favorite: Boolean) {
         _favorites.update { if (favorite) it + keys else it - keys.toSet() }

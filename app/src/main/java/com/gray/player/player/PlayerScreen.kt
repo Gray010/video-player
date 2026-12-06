@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gray.player.Aether
+import com.gray.player.Settings
 import com.gray.player.browse.AppIcons
 import com.gray.player.browse.SeekBar
 import com.gray.player.browse.formatDuration
@@ -74,8 +75,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val SKIP_MS = 10_000L
-private const val SEEK_SPAN_MS = 90_000f // a full-width swipe seeks 90 s
+private val skipMs get() = Settings.skipSeconds.value * 1000L
 private val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 private enum class Drag { NONE, SEEK, BRIGHTNESS, VOLUME, ZOOM }
@@ -108,7 +108,7 @@ fun PlayerScreen(
     var locked by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.videoWidth, state.videoHeight) {
-        if (state.videoWidth > 0 && state.videoHeight > 0) onVideoSize(state.videoWidth, state.videoHeight)
+        if (Settings.autoRotate.value && state.videoWidth > 0 && state.videoHeight > 0) onVideoSize(state.videoWidth, state.videoHeight)
     }
     // Poll the clock only while something on screen shows it, to keep the CPU idle during playback.
     LaunchedEffect(engine, controls, scrubbing) {
@@ -119,7 +119,7 @@ fun PlayerScreen(
     }
     LaunchedEffect(controls, state.playing, scrubbing) {
         if (controls && state.playing && !scrubbing) {
-            delay(3500)
+            delay((Settings.controlsHideSeconds.value * 1000).toLong())
             controls = false
         }
     }
@@ -155,23 +155,24 @@ fun PlayerScreen(
                         onTap = { controls = !controls },
                         onDoubleTap = { at ->
                             if (locked) return@detectTapGestures
+                            val skipOn = Settings.gestureDoubleTap.value
                             when {
-                                at.x < size.width / 3f -> {
-                                    engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0))
-                                    overlay = "−10 s"
+                                skipOn && at.x < size.width / 3f -> {
+                                    engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0))
+                                    overlay = "−${Settings.skipSeconds.value} s"
                                 }
-                                at.x > size.width * 2 / 3f -> {
-                                    engine.seekTo(engine.positionMs + SKIP_MS)
-                                    overlay = "+10 s"
+                                skipOn && at.x > size.width * 2 / 3f -> {
+                                    engine.seekTo(engine.positionMs + skipMs)
+                                    overlay = "+${Settings.skipSeconds.value} s"
                                 }
                                 else -> if (engine.state.value.playing) engine.pause() else engine.play()
                             }
                         },
                         onLongPress = {
-                            if (locked) return@detectTapGestures
+                            if (locked || !Settings.gestureHold.value) return@detectTapGestures
                             boosted = true
-                            engine.setSpeed(2f)
-                            overlay = "2× speed"
+                            engine.setSpeed(Settings.holdSpeed.value)
+                            overlay = "${Settings.holdSpeed.value.toString().removeSuffix(".0")}× speed"
                         },
                         onPress = {
                             tryAwaitRelease()
@@ -196,7 +197,7 @@ fun PlayerScreen(
                         var target = startPos
                         do {
                             val event = awaitPointerEvent()
-                            if (event.changes.count { it.pressed } >= 2 && !boosted) {
+                            if (Settings.gesturePinch.value && event.changes.count { it.pressed } >= 2 && !boosted) {
                                 mode = Drag.ZOOM
                                 zoom = (zoom * event.calculateZoom()).coerceIn(1f, 4f)
                                 overlay = "${(zoom * 100).roundToInt()}%"
@@ -208,15 +209,15 @@ fun PlayerScreen(
                             total += change.positionChange()
                             if (mode == Drag.NONE && total.getDistance() > viewConfiguration.touchSlop) {
                                 mode = when {
-                                    abs(total.x) > abs(total.y) -> Drag.SEEK
-                                    down.position.x < size.width / 2f -> Drag.BRIGHTNESS
-                                    else -> Drag.VOLUME
+                                    abs(total.x) > abs(total.y) -> if (Settings.gestureSeek.value) Drag.SEEK else Drag.NONE
+                                    down.position.x < size.width / 2f -> if (Settings.gestureBrightness.value) Drag.BRIGHTNESS else Drag.NONE
+                                    else -> if (Settings.gestureVolume.value) Drag.VOLUME else Drag.NONE
                                 }
                             }
                             when (mode) {
                                 Drag.SEEK -> {
                                     val d = engine.state.value.durationMs
-                                    target = (startPos + (total.x / size.width * SEEK_SPAN_MS).toLong())
+                                    target = (startPos + (total.x / size.width * Settings.swipeSeekSeconds.value * 1000f).toLong())
                                         .coerceIn(0, if (d > 0) d else Long.MAX_VALUE)
                                     engine.seekTo(target, exact = false)
                                     val delta = (target - startPos) / 1000
@@ -296,7 +297,7 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(28.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RoundButton(size = 44, onClick = { engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0)) }) {
+                        RoundButton(size = 44, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
                             Icon(AppIcons.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                         RoundButton(size = 60, background = Aether.Cyan, onClick = { if (state.playing) engine.pause() else engine.play() }) {
@@ -306,7 +307,7 @@ fun PlayerScreen(
                                 tint = Aether.Oled, modifier = Modifier.size(30.dp),
                             )
                         }
-                        RoundButton(size = 44, onClick = { engine.seekTo(engine.positionMs + SKIP_MS) }) {
+                        RoundButton(size = 44, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
                             Icon(
                                 AppIcons.Replay10, "Forward 10 seconds", tint = Color.White,
                                 modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f),
@@ -389,7 +390,7 @@ private fun RoundButton(
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier.size(size.dp).clip(CircleShape).background(background)
+        modifier.size((size * Settings.controlScale.value).dp).clip(CircleShape).background(background)
             .border(1.dp, Aether.BorderHi, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }

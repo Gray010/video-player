@@ -12,6 +12,11 @@ class App : Application(), SingletonImageLoader.Factory {
     val repository by lazy { VideoRepository(this) }
     val store by lazy { Store(this) }
 
+    override fun onCreate() {
+        super.onCreate()
+        Settings.init(this)
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {

@@ -43,6 +43,9 @@ import com.gray.player.data.Video
 import com.gray.player.home.HomeScreen
 import com.gray.player.home.NowPlayingScreen
 import com.gray.player.home.WebScreen
+import com.gray.player.settings.SettingsScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import com.gray.player.player.PlayerActivity
 
 private val videoPermissions =
@@ -86,11 +89,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Home"), FILES("Files"), PLAYER("Player"), WEB("Web") }
+private enum class Tab(val label: String) { HOME("Home"), FILES("Files"), PLAYER("Player"), WEB("Web"), SETTINGS("Settings") }
 
 @Composable
 private fun AetherApp(app: App, onOpen: (Video) -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var tab by rememberSaveable { mutableStateOf(runCatching { Tab.valueOf(Settings.startTab.value) }.getOrDefault(Tab.HOME)) }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
     val openFolder = { id: String -> folderId = id; tab = Tab.FILES }
     BackHandler(enabled = tab != Tab.HOME && folderId == null) { tab = Tab.HOME }
@@ -110,11 +113,12 @@ private fun AetherApp(app: App, onOpen: (Video) -> Unit) {
                                     Tab.FILES -> AppIcons.Folder
                                     Tab.PLAYER -> AppIcons.Play
                                     Tab.WEB -> AppIcons.Web
+                                    Tab.SETTINGS -> Icons.Filled.SettingsIcon
                                 },
                                 null,
                             )
                         },
-                        label = { Text(t.label) },
+                        label = { Text(t.label, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Aether.Text,
                             selectedTextColor = Aether.Text,
@@ -133,6 +137,7 @@ private fun AetherApp(app: App, onOpen: (Video) -> Unit) {
                 Tab.FILES -> BrowseScreen(app.repository, app.store, folderId, onFolder = { folderId = it }, onOpen = onOpen)
                 Tab.PLAYER -> NowPlayingScreen(app.repository, app.store, onOpen)
                 Tab.WEB -> WebScreen(app.repository, app.store, onFolder = openFolder, onOpen = onOpen)
+                Tab.SETTINGS -> SettingsScreen(app.store)
             }
         }
     }

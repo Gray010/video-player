@@ -1,5 +1,6 @@
 package com.gray.player.browse
 
+import com.gray.player.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,9 +49,9 @@ fun SeekBar(
     ) {
         val y = size.height / 2
         val x = size.width * fraction.coerceIn(0f, 1f)
-        val stroke = (if (dragging) 5.dp else 3.dp).toPx()
+        val stroke = (Settings.seekThickness.value.dp + if (dragging) 2.dp else 0.dp).toPx()
         drawLine(Color.White.copy(alpha = 0.25f), Offset(0f, y), Offset(size.width, y), stroke, StrokeCap.Round)
         drawLine(color, Offset(0f, y), Offset(x, y), stroke, StrokeCap.Round)
-        drawCircle(color, radius = (if (dragging) 8.dp else 5.dp).toPx(), center = Offset(x, y))
+        drawCircle(color, radius = (Settings.seekThickness.value.dp + if (dragging) 5.dp else 2.dp).toPx(), center = Offset(x, y))
     }
 }
