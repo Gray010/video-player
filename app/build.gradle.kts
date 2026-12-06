@@ -5,7 +5,10 @@ plugins {
 
 android {
     namespace = "com.gray.player"
-    compileSdk = 37
+    // Compose 1.13 needs API 37.1 to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.gray.player"
