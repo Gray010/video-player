@@ -1,0 +1,133 @@
+package com.gray.player.browse
+
+import android.view.TextureView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import com.gray.player.data.Video
+import kotlinx.coroutines.delay
+
+/** Long-press preview: a silent looping clip plus a scrub bar, so you can check a video before opening it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PreviewSheet(
+    video: Video,
+    favorite: Boolean,
+    resumeMs: Long,
+    onToggleFavorite: () -> Unit,
+    onPlay: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val player = remember(video.uri) {
+        ExoPlayer.Builder(context).build().apply {
+            volume = 0f
+            repeatMode = Player.REPEAT_MODE_ONE
+            setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            setMediaItem(MediaItem.fromUri(video.uri), video.durationMs / 5)
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+
+    var fraction by remember { mutableFloatStateOf(0.2f) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(player) {
+        while (true) {
+            val d = player.duration
+            if (!dragging && d > 0) fraction = player.currentPosition.toFloat() / d
+            delay(200)
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black),
+            ) {
+                AndroidView(
+                    factory = { TextureView(it).also(player::setVideoTextureView) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Badge(formatDuration((fraction * video.durationMs).toLong()), modifier = Modifier.padding(8.dp))
+            }
+            Slider(
+                value = fraction,
+                onValueChange = {
+                    dragging = true
+                    fraction = it
+                    player.seekTo((it * video.durationMs).toLong())
+                },
+                onValueChangeFinished = { dragging = false },
+            )
+            Text(video.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    formatDuration(video.durationMs),
+                    video.quality,
+                    if (video.width > 0) "${video.width}×${video.height}" else null,
+                    video.folderPath.trimEnd('/').ifEmpty { null },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onPlay, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.PlayArrow, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (resumeMs > 0) "Resume ${formatDuration(resumeMs)}" else "Play")
+                }
+                OutlinedButton(onClick = onToggleFavorite) {
+                    Icon(if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (favorite) "Favorited" else "Favorite")
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

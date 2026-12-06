@@ -1,0 +1,153 @@
+package com.gray.player.player
+
+import android.content.Context
+import android.net.Uri
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import dev.jdtech.mpv.MPVLib
+import java.util.Locale
+import dev.jdtech.mpv.MPVLib.MpvFormat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** libmpv (mpv + FFmpeg + libass): plays almost anything, including formats Media3 cannot. */
+class MpvEngine(
+    private val context: Context,
+    private val uri: Uri,
+    override val decoder: Decoder,
+    startMs: Long,
+) : Engine, MPVLib.EventObserver {
+    override val kind = EngineKind.MPV
+    private val _state = MutableStateFlow(EngineState())
+    override val state: StateFlow<EngineState> = _state.asStateFlow()
+
+    @Volatile private var position = startMs
+    private var loaded = false
+    private var released = false
+
+    // Direct-to-surface decoding is the most battery-friendly path; the other modes render with GL.
+    private val vo = if (decoder == Decoder.HARDWARE) "mediacodec_embed" else "gpu"
+
+    private val mpv = MPVLib.create(context).apply {
+        setOptionString("profile", "fast")
+        setOptionString("vo", vo)
+        setOptionString("gpu-context", "android")
+        setOptionString("opengl-es", "yes")
+        setOptionString(
+            "hwdec",
+            when (decoder) {
+                Decoder.HARDWARE -> "mediacodec"
+                Decoder.HARDWARE_COMPATIBLE -> "mediacodec-copy"
+                Decoder.SOFTWARE -> "no"
+            },
+        )
+        setOptionString("hwdec-codecs", "all")
+        setOptionString("ao", "audiotrack,opensles")
+        setOptionString("keep-open", "yes")
+        setOptionString("idle", "yes")
+        setOptionString("force-window", "no")
+        setOptionString("input-default-bindings", "no")
+        setOptionString("demuxer-max-bytes", "${64 * 1024 * 1024}")
+        if (startMs > 0) setOptionString("start", seconds(startMs))
+        init()
+        addObserver(this@MpvEngine)
+        observeProperty("time-pos", MpvFormat.MPV_FORMAT_DOUBLE)
+        observeProperty("duration", MpvFormat.MPV_FORMAT_DOUBLE)
+        observeProperty("pause", MpvFormat.MPV_FORMAT_FLAG)
+        observeProperty("paused-for-cache", MpvFormat.MPV_FORMAT_FLAG)
+        observeProperty("eof-reached", MpvFormat.MPV_FORMAT_FLAG)
+        observeProperty("video-params/w", MpvFormat.MPV_FORMAT_INT64)
+        observeProperty("video-params/h", MpvFormat.MPV_FORMAT_INT64)
+    }
+
+    override val positionMs: Long get() = position
+
+    override fun attach(view: SurfaceView) {
+        view.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                if (released) return
+                mpv.attachSurface(holder.surface)
+                mpv.setOptionString("force-window", "yes")
+                mpv.setPropertyString("vo", vo)
+                if (!loaded) {
+                    loaded = true
+                    mpv.command(arrayOf("loadfile", source()))
+                }
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (!released) mpv.setPropertyString("android-surface-size", "${width}x$height")
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (released) return
+                mpv.setPropertyString("vo", "null")
+                mpv.setOptionString("force-window", "no")
+                mpv.detachSurface()
+            }
+        })
+    }
+
+    // mpv cannot read content:// URIs, so hand it an open file descriptor instead.
+    private fun source(): String = when (uri.scheme) {
+        "content" -> context.contentResolver.openFileDescriptor(uri, "r")?.let { "fd://${it.detachFd()}" } ?: uri.toString()
+        "file" -> uri.path ?: uri.toString()
+        else -> uri.toString()
+    }
+
+    override fun play() = mpv.setPropertyBoolean("pause", false)
+    override fun pause() = mpv.setPropertyBoolean("pause", true)
+
+    override fun seekTo(ms: Long, exact: Boolean) {
+        position = ms
+        mpv.command(arrayOf("seek", seconds(ms), if (exact) "absolute+exact" else "absolute+keyframes"))
+    }
+
+    override fun setSpeed(speed: Float) = mpv.setPropertyDouble("speed", speed.toDouble())
+
+    override fun release() {
+        if (released) return
+        released = true
+        mpv.removeObserver(this)
+        mpv.destroy()
+    }
+
+    override fun eventProperty(property: String, value: Double) {
+        when (property) {
+            "time-pos" -> position = (value * 1000).toLong()
+            "duration" -> _state.update { it.copy(durationMs = (value * 1000).toLong()) }
+        }
+    }
+
+    override fun eventProperty(property: String, value: Long) {
+        when (property) {
+            "video-params/w" -> _state.update { it.copy(videoWidth = value.toInt()) }
+            "video-params/h" -> _state.update { it.copy(videoHeight = value.toInt()) }
+        }
+    }
+
+    override fun eventProperty(property: String, value: Boolean) {
+        when (property) {
+            "pause" -> _state.update { it.copy(playing = !value) }
+            "paused-for-cache" -> _state.update { it.copy(buffering = value) }
+            "eof-reached" -> _state.update { it.copy(ended = value) }
+        }
+    }
+
+    override fun event(eventId: Int) {
+        if (eventId == MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART) _state.update { it.copy(buffering = false) }
+    }
+
+    override fun eventEndFile(reason: Int, error: Int) {
+        if (reason == END_FILE_REASON_ERROR) _state.update { it.copy(error = "mpv could not open the file ($error)") }
+    }
+
+    private companion object {
+        const val END_FILE_REASON_ERROR = 4 // MPV_END_FILE_REASON_ERROR in mpv's client.h
+
+        // Locale.US: mpv needs a dot, and many phone locales format decimals with a comma.
+        fun seconds(ms: Long) = String.format(Locale.US, "%.3f", ms / 1000.0)
+    }
+}

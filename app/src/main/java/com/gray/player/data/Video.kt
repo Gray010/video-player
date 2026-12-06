@@ -1,0 +1,45 @@
+package com.gray.player.data
+
+import android.net.Uri
+
+data class Video(
+    val id: Long,
+    val uri: Uri,
+    val name: String,
+    val folderId: String,
+    val folderName: String,
+    val folderPath: String,
+    val durationMs: Long,
+    val size: Long,
+    val width: Int,
+    val height: Int,
+    val dateAdded: Long,
+) {
+    val key: String get() = uri.toString()
+
+    /** Short quality label, e.g. "4K", "1080p"; null when the size is unknown. */
+    val quality: String?
+        get() {
+            val p = minOf(width, height)
+            return when {
+                p <= 0 -> null
+                p >= 4000 -> "8K"
+                p >= 2000 -> "4K"
+                p >= 1400 -> "1440p"
+                p >= 1000 -> "1080p"
+                p >= 700 -> "720p"
+                p >= 460 -> "480p"
+                else -> "${p}p"
+            }
+        }
+}
+
+data class Folder(
+    val id: String,
+    val name: String,
+    val path: String,
+    val videos: List<Video>,
+) {
+    val totalSize: Long get() = videos.sumOf { it.size }
+    val latest: Video get() = videos.maxBy { it.dateAdded }
+}

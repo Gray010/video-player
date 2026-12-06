@@ -1,0 +1,377 @@
+package com.gray.player.player
+
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
+import android.view.SurfaceView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gray.player.browse.AppIcons
+import com.gray.player.browse.formatDuration
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val SKIP_MS = 10_000L
+private const val SEEK_SPAN_MS = 90_000f // a full-width swipe seeks 90 s
+private val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+
+private enum class Drag { NONE, SEEK, BRIGHTNESS, VOLUME, ZOOM }
+
+@Composable
+fun PlayerScreen(
+    engine: Engine,
+    title: String,
+    choice: EngineKind,
+    notice: String?,
+    onNoticeShown: () -> Unit,
+    onEngine: (EngineKind) -> Unit,
+    onDecoder: (Decoder) -> Unit,
+    onVideoSize: (Int, Int) -> Unit,
+    onRotate: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as Activity
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val state by engine.state.collectAsStateWithLifecycle()
+
+    var controls by remember { mutableStateOf(true) }
+    var position by remember { mutableLongStateOf(engine.positionMs) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var overlay by remember { mutableStateOf<String?>(null) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var boosted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.videoWidth, state.videoHeight) {
+        if (state.videoWidth > 0 && state.videoHeight > 0) onVideoSize(state.videoWidth, state.videoHeight)
+    }
+    // Poll the clock only while something on screen shows it, to keep the CPU idle during playback.
+    LaunchedEffect(engine, controls, scrubbing) {
+        while (controls && !scrubbing) {
+            position = engine.positionMs
+            delay(250)
+        }
+    }
+    LaunchedEffect(controls, state.playing, scrubbing) {
+        if (controls && state.playing && !scrubbing) {
+            delay(3500)
+            controls = false
+        }
+    }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(4000)
+            onNoticeShown()
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val ratio = if (state.videoWidth > 0 && state.videoHeight > 0) {
+            state.videoWidth.toFloat() / state.videoHeight
+        } else {
+            maxWidth / maxHeight
+        }
+        val fitWidth = if (maxWidth / maxHeight > ratio) maxHeight * ratio else maxWidth
+        val fitHeight = fitWidth / ratio
+        // SurfaceView ignores graphicsLayer scaling, so zoom by laying the surface out bigger than the screen.
+        key(engine) {
+            AndroidView(
+                factory = { SurfaceView(it).also(engine::attach) },
+                modifier = Modifier.requiredSize(fitWidth * zoom, fitHeight * zoom),
+            )
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(engine) {
+                    detectTapGestures(
+                        onTap = { controls = !controls },
+                        onDoubleTap = { at ->
+                            when {
+                                at.x < size.width / 3f -> {
+                                    engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0))
+                                    overlay = "−10 s"
+                                }
+                                at.x > size.width * 2 / 3f -> {
+                                    engine.seekTo(engine.positionMs + SKIP_MS)
+                                    overlay = "+10 s"
+                                }
+                                else -> if (engine.state.value.playing) engine.pause() else engine.play()
+                            }
+                        },
+                        onLongPress = {
+                            boosted = true
+                            engine.setSpeed(2f)
+                            overlay = "2× speed"
+                        },
+                        onPress = {
+                            tryAwaitRelease()
+                            if (boosted) {
+                                boosted = false
+                                engine.setSpeed(speed)
+                                overlay = null
+                            }
+                        },
+                    )
+                }
+                .pointerInput(engine) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var mode = Drag.NONE
+                        var total = Offset.Zero
+                        val startPos = engine.positionMs
+                        val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val startVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        val startBrightness = activity.window.attributes.screenBrightness.takeIf { it >= 0 } ?: 0.5f
+                        var target = startPos
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2 && !boosted) {
+                                mode = Drag.ZOOM
+                                zoom = (zoom * event.calculateZoom()).coerceIn(1f, 4f)
+                                overlay = "${(zoom * 100).roundToInt()}%"
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (mode == Drag.ZOOM || boosted) continue
+                            total += change.positionChange()
+                            if (mode == Drag.NONE && total.getDistance() > viewConfiguration.touchSlop) {
+                                mode = when {
+                                    abs(total.x) > abs(total.y) -> Drag.SEEK
+                                    down.position.x < size.width / 2f -> Drag.BRIGHTNESS
+                                    else -> Drag.VOLUME
+                                }
+                            }
+                            when (mode) {
+                                Drag.SEEK -> {
+                                    val d = engine.state.value.durationMs
+                                    target = (startPos + (total.x / size.width * SEEK_SPAN_MS).toLong())
+                                        .coerceIn(0, if (d > 0) d else Long.MAX_VALUE)
+                                    engine.seekTo(target, exact = false)
+                                    val delta = (target - startPos) / 1000
+                                    overlay = "${if (delta >= 0) "+" else "−"}${abs(delta)} s  ·  ${formatDuration(target)}"
+                                }
+                                Drag.BRIGHTNESS -> {
+                                    val b = (startBrightness - total.y / (size.height * 0.7f)).coerceIn(0.01f, 1f)
+                                    activity.window.attributes = activity.window.attributes.apply { screenBrightness = b }
+                                    overlay = "Brightness ${(b * 100).roundToInt()}%"
+                                }
+                                Drag.VOLUME -> {
+                                    val v = (startVolume - total.y / (size.height * 0.7f) * maxVolume).roundToInt()
+                                        .coerceIn(0, maxVolume)
+                                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
+                                    overlay = "Volume ${v * 100 / maxVolume.coerceAtLeast(1)}%"
+                                }
+                                else -> Unit
+                            }
+                            if (mode != Drag.NONE) change.consume()
+                        } while (event.changes.any { it.pressed })
+                        if (mode == Drag.SEEK) engine.seekTo(target)
+                        if (mode != Drag.NONE) overlay = null
+                    }
+                },
+        )
+
+        overlay?.let { Pill(it, Modifier.align(Alignment.Center), big = true) }
+        if (state.buffering && overlay == null && !controls) Pill("Loading…", Modifier.align(Alignment.Center))
+        notice?.let { Pill(it, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 56.dp)) }
+
+        AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).safeDrawingPadding()) {
+                Row(
+                    Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                    Text(
+                        title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                    )
+                    EngineMenu(engine, choice, onEngine, onDecoder)
+                }
+
+                Row(
+                    Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(36.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RoundButton(onClick = { engine.seekTo((engine.positionMs - SKIP_MS).coerceAtLeast(0)) }) {
+                        Icon(AppIcons.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                    RoundButton(size = 72, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                        Icon(
+                            if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
+                            if (state.playing) "Pause" else "Play",
+                            tint = Color.White, modifier = Modifier.size(44.dp),
+                        )
+                    }
+                    RoundButton(onClick = { engine.seekTo(engine.positionMs + SKIP_MS) }) {
+                        Icon(
+                            AppIcons.Replay10, "Forward 10 seconds", tint = Color.White,
+                            modifier = Modifier.size(30.dp).graphicsLayer(scaleX = -1f),
+                        )
+                    }
+                }
+
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatDuration(position), color = Color.White, fontSize = 13.sp)
+                        Slider(
+                            value = if (state.durationMs > 0) position.toFloat() / state.durationMs else 0f,
+                            onValueChange = {
+                                scrubbing = true
+                                position = (it * state.durationMs).toLong()
+                                engine.seekTo(position, exact = false)
+                            },
+                            onValueChangeFinished = {
+                                engine.seekTo(position)
+                                scrubbing = false
+                            },
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        )
+                        Text(formatDuration(state.durationMs), color = Color.White, fontSize = 13.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ChipButton("Rotate", onRotate)
+                        ChipButton(if (zoom > 1f) "Fit" else "Fill") {
+                            zoom = if (zoom > 1f) {
+                                1f
+                            } else {
+                                (maxWidth / fitWidth).coerceAtLeast(maxHeight / fitHeight).coerceIn(1f, 4f)
+                            }
+                        }
+                        ChipButton("${speed.toString().removeSuffix(".0")}×") {
+                            speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
+                            engine.setSpeed(speed)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EngineMenu(engine: Engine, choice: EngineKind, onEngine: (EngineKind) -> Unit, onDecoder: (Decoder) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            (if (choice == EngineKind.AUTO) "Auto · " else "") + "${engine.kind.label} · ${engine.decoder.label}",
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.18f))
+                .clickable { open = true }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text("Engine", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            EngineKind.entries.forEach { kind ->
+                DropdownMenuItem(
+                    text = { Text(kind.label) },
+                    leadingIcon = { if (kind == choice) Icon(Icons.Filled.Check, null) },
+                    onClick = { open = false; onEngine(kind) },
+                )
+            }
+            HorizontalDivider()
+            Text("Decoder", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Decoder.entries.forEach { d ->
+                DropdownMenuItem(
+                    text = { Text(d.label) },
+                    leadingIcon = { if (d == engine.decoder) Icon(Icons.Filled.Check, null) },
+                    onClick = { open = false; onDecoder(d) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(size: Int = 52, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun ChipButton(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text(label, color = Color.White) }
+}
+
+@Composable
+private fun Pill(text: String, modifier: Modifier = Modifier, big: Boolean = false) {
+    Text(
+        text,
+        color = Color.White,
+        fontSize = if (big) 20.sp else 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    )
+}

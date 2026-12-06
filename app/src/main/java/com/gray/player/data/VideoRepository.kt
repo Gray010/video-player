@@ -1,0 +1,95 @@
+package com.gray.player.data
+
+import android.content.ContentUris
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Reads videos straight from MediaStore: the system already indexes them, so there is
+ * no rescan of our own and a library of thousands loads in well under a second.
+ */
+class VideoRepository(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _videos = MutableStateFlow<List<Video>?>(null)
+    val videos: StateFlow<List<Video>?> = _videos.asStateFlow()
+    private var observing = false
+    private var pending: Job? = null
+
+    fun start() {
+        refresh()
+        if (observing) return
+        observing = true
+        context.contentResolver.registerContentObserver(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true,
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) = refresh(debounceMs = 500)
+            },
+        )
+    }
+
+    fun refresh(debounceMs: Long = 0) {
+        pending?.cancel()
+        pending = scope.launch {
+            delay(debounceMs)
+            _videos.value = runCatching { query() }.getOrElse { emptyList() }
+        }
+    }
+
+    private fun query(): List<Video> {
+        val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.BUCKET_ID,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.RELATIVE_PATH,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.DATE_ADDED,
+        )
+        val out = ArrayList<Video>()
+        context.contentResolver.query(collection, projection, null, null, null)?.use { c ->
+            val id = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            val name = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+            val bucket = c.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_ID)
+            val bucketName = c.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+            val path = c.getColumnIndexOrThrow(MediaStore.Video.Media.RELATIVE_PATH)
+            val duration = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val size = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+            val width = c.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+            val height = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+            val date = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+            while (c.moveToNext()) {
+                val videoId = c.getLong(id)
+                out += Video(
+                    id = videoId,
+                    uri = ContentUris.withAppendedId(collection, videoId),
+                    name = c.getString(name) ?: "video",
+                    folderId = c.getString(bucket) ?: "",
+                    folderName = c.getString(bucketName) ?: "Internal storage",
+                    folderPath = c.getString(path) ?: "",
+                    durationMs = c.getLong(duration),
+                    size = c.getLong(size),
+                    width = c.getInt(width),
+                    height = c.getInt(height),
+                    dateAdded = c.getLong(date) * 1000,
+                )
+            }
+        }
+        return out
+    }
+}

@@ -1,0 +1,89 @@
+package com.gray.player.data
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+enum class SortBy { NAME, DATE, SIZE, LENGTH }
+enum class Layout { LIST, GRID, BIG }
+
+/** Watch progress of one video. */
+data class Progress(val positionMs: Long, val durationMs: Long) {
+    val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val watched: Boolean get() = fraction >= WATCHED
+    companion object { const val WATCHED = 0.95f }
+}
+
+/**
+ * Small user state: favorites, hidden folders, watch progress and browse settings.
+ * SharedPreferences is enough here and is read once at start, so the browser never waits on disk.
+ */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("store", Context.MODE_PRIVATE)
+    private val positions = context.getSharedPreferences("positions", Context.MODE_PRIVATE)
+
+    private val _favorites = MutableStateFlow(prefs.getStringSet("favorites", null).orEmpty().toSet())
+    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+
+    private val _hidden = MutableStateFlow(prefs.getStringSet("hidden", null).orEmpty().toSet())
+    val hiddenFolders: StateFlow<Set<String>> = _hidden.asStateFlow()
+
+    private val _progress = MutableStateFlow(
+        positions.all.mapNotNull { (k, v) ->
+            val parts = (v as? String)?.split('/') ?: return@mapNotNull null
+            val pos = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+            val dur = parts.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+            k to Progress(pos, dur)
+        }.toMap(),
+    )
+    val progress: StateFlow<Map<String, Progress>> = _progress.asStateFlow()
+
+    private val _sort = MutableStateFlow(
+        runCatching { SortBy.valueOf(prefs.getString("sort", null)!!) }.getOrDefault(SortBy.DATE),
+    )
+    val sort: StateFlow<SortBy> = _sort.asStateFlow()
+
+    private val _descending = MutableStateFlow(prefs.getBoolean("desc", true))
+    val descending: StateFlow<Boolean> = _descending.asStateFlow()
+
+    private val _layout = MutableStateFlow(
+        runCatching { Layout.valueOf(prefs.getString("layout", null)!!) }.getOrDefault(Layout.GRID),
+    )
+    val layout: StateFlow<Layout> = _layout.asStateFlow()
+
+    fun toggleFavorite(key: String) = toggle(_favorites, "favorites", key)
+    fun toggleHidden(folderId: String) = toggle(_hidden, "hidden", folderId)
+
+    fun setSort(sort: SortBy) {
+        if (_sort.value == sort) {
+            _descending.value = !_descending.value
+        } else {
+            _sort.value = sort
+            _descending.value = sort != SortBy.NAME
+        }
+        prefs.edit { putString("sort", sort.name); putBoolean("desc", _descending.value) }
+    }
+
+    fun setLayout(layout: Layout) {
+        _layout.value = layout
+        prefs.edit { putString("layout", layout.name) }
+    }
+
+    fun savePosition(key: String, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0) return
+        _progress.update { it + (key to Progress(positionMs, durationMs)) }
+        positions.edit { putString(key, "$positionMs/$durationMs") }
+    }
+
+    /** Where to resume, or 0 when the video is new or was watched to the end. */
+    fun resumePosition(key: String): Long =
+        _progress.value[key]?.takeUnless { it.watched }?.positionMs ?: 0L
+
+    private fun toggle(flow: MutableStateFlow<Set<String>>, prefKey: String, value: String) {
+        flow.update { if (value in it) it - value else it + value }
+        prefs.edit { putStringSet(prefKey, flow.value) }
+    }
+}
