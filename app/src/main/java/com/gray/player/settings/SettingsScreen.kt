@@ -54,7 +54,6 @@ import com.gray.player.data.Store
 import com.gray.player.player.Decoder
 import com.gray.player.player.EngineKind
 import kotlin.math.roundToInt
-import android.widget.Toast
 import coil3.SingletonImageLoader
 
 /** Every option in one place. Changes apply at once and are saved. */
