@@ -1,6 +1,20 @@
 package com.gray.player.browse
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,20 +34,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,10 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gray.player.data.Folder
@@ -57,7 +59,6 @@ import com.gray.player.data.VideoRepository
 
 private enum class BrowseTab(val label: String) { FOLDERS("Folders"), ALL("All videos"), FAVORITES("Favorites") }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowseScreen(repository: VideoRepository, store: Store, onOpen: (Video) -> Unit) {
     val videos by repository.videos.collectAsStateWithLifecycle()
@@ -70,13 +71,12 @@ fun BrowseScreen(repository: VideoRepository, store: Store, onOpen: (Video) -> U
 
     var tab by rememberSaveable { mutableIntStateOf(BrowseTab.FOLDERS.ordinal) }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
-    var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showHidden by rememberSaveable { mutableStateOf(false) }
     var preview by remember { mutableStateOf<Video?>(null) }
 
-    BackHandler(enabled = searching || folderId != null) {
-        if (searching) { searching = false; query = "" } else folderId = null
+    BackHandler(enabled = query.isNotEmpty() || folderId != null) {
+        if (query.isNotEmpty()) query = "" else folderId = null
     }
 
     val all = videos.orEmpty()
@@ -103,31 +103,23 @@ fun BrowseScreen(repository: VideoRepository, store: Store, onOpen: (Video) -> U
     }
     val showFolders = query.isBlank() && currentFolder == null && tab == BrowseTab.FOLDERS.ordinal
 
-    val scroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
-                navigationIcon = {
-                    if (currentFolder != null && !searching) {
+            Column(Modifier.statusBarsPadding().padding(horizontal = 12.dp)) {
+                Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (currentFolder != null) {
                         IconButton(onClick = { folderId = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    }
-                },
-                title = {
-                    if (searching) {
-                        SearchField(query, onChange = { query = it })
                     } else {
-                        Text(currentFolder?.name ?: "Videos", maxLines = 1)
+                        Spacer(Modifier.width(4.dp))
                     }
-                },
-                actions = {
-                    if (searching) {
-                        IconButton(onClick = { searching = false; query = "" }) { Icon(Icons.Filled.Close, "Close search") }
-                    } else {
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, "Search") }
-                    }
+                    Text(
+                        currentFolder?.name ?: "Library",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     IconButton(onClick = { store.setLayout(Layout.entries[(layout.ordinal + 1) % Layout.entries.size]) }) {
                         Icon(
                             when (layout) {
@@ -140,18 +132,24 @@ fun BrowseScreen(repository: VideoRepository, store: Store, onOpen: (Video) -> U
                     }
                     SortMenu(sort, descending, store::setSort)
                     OverflowMenu(showHidden, onToggleHidden = { showHidden = !showHidden }, onRefresh = { repository.refresh() })
-                },
-            )
+                }
+                SearchPill(query, onChange = { query = it })
+                if (query.isBlank() && currentFolder == null) {
+                    Row(
+                        Modifier.padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        BrowseTab.entries.forEach { t ->
+                            Chip(t.label, selected = tab == t.ordinal, onClick = { tab = t.ordinal })
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (query.isBlank() && currentFolder == null) {
-                PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-                    BrowseTab.entries.forEach { t ->
-                        Tab(selected = tab == t.ordinal, onClick = { tab = t.ordinal }, text = { Text(t.label) })
-                    }
-                }
-            }
             when {
                 videos == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 showFolders -> FolderGrid(
@@ -172,14 +170,14 @@ fun BrowseScreen(repository: VideoRepository, store: Store, onOpen: (Video) -> U
                 }
                 else -> LazyVerticalGrid(
                     columns = columnsFor(layout),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(shown, key = { it.id }) { video ->
                         VideoCard(
-                            video, progress[video.key], video.key in favorites, layout,
+                            video, progress[video.key], layout,
                             onClick = { onOpen(video) },
                             onLongClick = { preview = video },
                         )
@@ -213,9 +211,9 @@ private fun FolderGrid(
     var menuFor by remember { mutableStateOf<String?>(null) }
     LazyVerticalGrid(
         columns = if (layout == Layout.BIG) GridCells.Adaptive(300.dp) else GridCells.Adaptive(160.dp),
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         items(folders, key = { it.id }) { folder ->
@@ -237,21 +235,49 @@ private fun FolderGrid(
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    TextField(
-        value = query,
-        onValueChange = onChange,
-        placeholder = { Text("Search all videos") },
-        singleLine = true,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-        ),
-        modifier = Modifier.focusRequester(focus),
+private fun SearchPill(query: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.weight(1f),
+            decorationBox = { field ->
+                if (query.isEmpty()) {
+                    Text("Search videos", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                }
+                field()
+            },
+        )
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Clear search") }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }
 

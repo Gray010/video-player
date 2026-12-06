@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,23 +85,29 @@ fun PreviewSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black),
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color.Black),
             ) {
                 AndroidView(
                     factory = { TextureView(it).also(player::setVideoTextureView) },
                     modifier = Modifier.fillMaxSize(),
                 )
-                Badge(formatDuration((fraction * video.durationMs).toLong()), modifier = Modifier.padding(8.dp))
             }
-            Slider(
-                value = fraction,
-                onValueChange = {
+            SeekBar(
+                fraction = fraction,
+                onSeek = {
                     dragging = true
                     fraction = it
                     player.seekTo((it * video.durationMs).toLong())
                 },
-                onValueChangeFinished = { dragging = false },
+                onSeekEnd = { dragging = false },
+                modifier = Modifier.padding(top = 4.dp),
             )
+            Row {
+                Text(formatDuration((fraction * video.durationMs).toLong()), style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.weight(1f))
+                Text(formatDuration(video.durationMs), style = MaterialTheme.typography.labelSmall)
+            }
+            Spacer(Modifier.height(12.dp))
             Text(video.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(

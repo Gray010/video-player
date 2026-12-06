@@ -5,7 +5,6 @@ import android.text.format.Formatter
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,13 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,29 +25,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.gray.player.data.Folder
 import com.gray.player.data.Layout
 import com.gray.player.data.Progress
 import com.gray.player.data.Video
 
-private val Shape = RoundedCornerShape(14.dp)
+private val Shape = RoundedCornerShape(18.dp)
 private const val NEW_FOR_MS = 7 * DateUtils.DAY_IN_MILLIS
+
+/** A folder silhouette: a tab on the top-left joined to the body (two overlapping rounded rects fill as one). */
+private val FolderShape = GenericShape { size, _ ->
+    val r = size.minDimension * 0.07f
+    val tabH = size.height * 0.14f
+    addRoundRect(RoundRect(0f, 0f, size.width * 0.42f, tabH + r * 2, CornerRadius(r)))
+    addRoundRect(RoundRect(0f, tabH, size.width, size.height, CornerRadius(r)))
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideoCard(
     video: Video,
     progress: Progress?,
-    favorite: Boolean,
     layout: Layout,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -60,116 +65,77 @@ fun VideoCard(
     val click = Modifier.clip(Shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)
     if (layout == Layout.LIST) {
         Row(click.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Thumbnail(video, progress, favorite, Modifier.width(150.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { VideoText(video, maxLines = 2) }
+            Thumbnail(video, progress, Modifier.width(148.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) { VideoText(video, progress, maxLines = 2) }
         }
     } else {
         Column(click.padding(bottom = 6.dp)) {
-            Thumbnail(video, progress, favorite, Modifier.fillMaxWidth(), big = layout == Layout.BIG)
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.padding(horizontal = 4.dp)) { VideoText(video, maxLines = if (layout == Layout.BIG) 1 else 2) }
+            Thumbnail(video, progress, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                VideoText(video, progress, maxLines = if (layout == Layout.BIG) 1 else 2)
+            }
         }
     }
 }
 
 @Composable
-private fun VideoText(video: Video, maxLines: Int) {
+private fun VideoText(video: Video, progress: Progress?, maxLines: Int) {
     val context = LocalContext.current
+    val primary = MaterialTheme.colorScheme.primary
     Text(
         video.name.substringBeforeLast('.'),
         style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
+    Spacer(Modifier.height(2.dp))
     Text(
-        listOf(
-            Formatter.formatShortFileSize(context, video.size),
-            DateUtils.getRelativeTimeSpanString(video.dateAdded).toString(),
-        ).joinToString(" · "),
+        buildAnnotatedString {
+            val isNew = progress == null && System.currentTimeMillis() - video.dateAdded < NEW_FOR_MS
+            when {
+                progress?.watched == true -> withStyle(SpanStyle(color = primary)) { append("Watched · ") }
+                isNew -> withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append("New · ") }
+            }
+            append(
+                listOfNotNull(
+                    formatDuration(video.durationMs).takeIf { video.durationMs > 0 },
+                    video.quality,
+                    Formatter.formatShortFileSize(context, video.size),
+                ).joinToString(" · "),
+            )
+        },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
+/** A clean frame: no text on the picture, only a thin resume line along the bottom. */
 @Composable
-fun Thumbnail(
-    video: Video,
-    progress: Progress?,
-    favorite: Boolean,
-    modifier: Modifier = Modifier,
-    big: Boolean = false,
-) {
+fun Thumbnail(video: Video, progress: Progress?, modifier: Modifier = Modifier) {
     val watched = progress?.watched == true
     Box(
         modifier
             .aspectRatio(16f / 9f)
             .clip(Shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         AsyncImage(
             model = Thumb(video.uri),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().alpha(if (watched) 0.55f else 1f),
+            modifier = Modifier.fillMaxSize().alpha(if (watched) 0.5f else 1f),
         )
-        // Scrim so badges stay readable on bright frames.
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f)),
-            ),
-        )
-        Row(
-            Modifier.align(Alignment.TopStart).padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val isNew = progress == null && System.currentTimeMillis() - video.dateAdded < NEW_FOR_MS
-            if (isNew) Badge("NEW", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
-            video.quality?.let { Badge(it) }
-        }
-        if (favorite) {
-            Icon(
-                Icons.Filled.Favorite, contentDescription = "Favorite",
-                tint = Color(0xFFFF5C8A),
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(if (big) 22.dp else 18.dp),
-            )
-        }
-        if (watched) {
-            Row(
-                Modifier.align(Alignment.BottomStart).padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("Watched", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-        if (video.durationMs > 0) {
-            Badge(formatDuration(video.durationMs), modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
-        }
         if (progress != null && !watched && progress.fraction > 0.01f) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.3f))) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress.fraction).background(MaterialTheme.colorScheme.primary))
             }
         }
     }
-}
-
-@Composable
-fun Badge(
-    text: String,
-    background: Color = Color.Black.copy(alpha = 0.65f),
-    color: Color = Color.White,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text,
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(background).padding(horizontal = 6.dp, vertical = 2.dp),
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -186,37 +152,36 @@ fun FolderCard(
         Modifier.clip(Shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .alpha(if (hidden) 0.45f else 1f).padding(bottom = 6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        // A folder in the accent colour holding the newest video's frame, like a photo tucked inside.
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.45f).clip(FolderShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+        ) {
             AsyncImage(
                 model = Thumb(folder.latest.uri),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 6.dp, end = 6.dp, top = 22.dp, bottom = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f))))
-            Row(
-                Modifier.align(Alignment.BottomStart).padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(AppIcons.Folder, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("${folder.videos.size}", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-            if (unwatched > 0) {
-                Badge(
-                    "$unwatched new",
-                    MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.onPrimary,
-                    Modifier.align(Alignment.TopEnd).padding(6.dp),
-                )
-            }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Column(Modifier.padding(horizontal = 4.dp)) {
-            Text(folder.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${folder.videos.size} videos · ${Formatter.formatShortFileSize(context, folder.totalSize)}" +
-                    if (hidden) " · hidden" else "",
+                folder.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            val primary = MaterialTheme.colorScheme.primary
+            Text(
+                buildAnnotatedString {
+                    append("${folder.videos.size} videos · ${Formatter.formatShortFileSize(context, folder.totalSize)}")
+                    if (unwatched > 0) withStyle(SpanStyle(color = primary)) { append(" · $unwatched new") }
+                    if (hidden) append(" · hidden")
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
