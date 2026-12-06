@@ -40,7 +40,7 @@ Copied unchanged on 2026-11-27 (markdown only, scanned: no scripts or network ca
 - runtime-permissions: https://github.com/jh0per/AndroidSkills (MIT)
 - android-voice-assistant: https://github.com/pmb2/hermes-starter (MIT)
 - workmanager: https://github.com/AndVl1/claude-plugin (MIT, per README)
-- android-background-task-specialist: https://github.com/curiositech/windags-skills (Apache)
+- android-background-task-specialist: https://github.com/curiositech/windags-skills (Business Source License 1.1: redistribution allowed, free for personal and non-commercial use, Apache 2.0 from 2030-03-03)
 - mobile-energy-efficiency-review: https://github.com/0disoft/mustflow (MIT)
 - gc-mobile-android: https://github.com/fullo/sustainable-code-skill-setup (MIT)
 - android-performance-memory-leak-prevention: https://github.com/AmolPardeshi99/android-performance-skills (Apache)
