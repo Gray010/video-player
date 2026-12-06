@@ -2,6 +2,7 @@ package com.gray.player.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.view.SurfaceView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -14,6 +15,9 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,12 +29,14 @@ class Media3Engine(
     uri: Uri,
     override val decoder: Decoder,
     startMs: Long,
+    avoid: Set<String>,
 ) : Engine {
     override val kind = EngineKind.MEDIA3
     private val _state = MutableStateFlow(EngineState())
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context, renderers(context, decoder))
+    private val meter = StutterMeter()
+    private val player: ExoPlayer = ExoPlayer.Builder(context, renderers(context, decoder, avoid + AutoPicker.knownBadDecoders))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             true,
@@ -56,7 +62,9 @@ class Media3Engine(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                _state.update { it.copy(error = error.errorCodeName) }
+                val codec = (error.cause as? MediaCodecDecoderException)?.codecInfo?.name
+                    ?: (error.cause as? MediaCodecRenderer.DecoderInitializationException)?.codecInfo?.name
+                _state.update { it.copy(error = error.errorCodeName, failedDecoder = codec) }
             }
 
             // Media3 plays a file even when it has no decoder for one of its tracks (picture or sound
@@ -67,6 +75,11 @@ class Media3Engine(
                         tracks.containsType(type) && !tracks.isTypeSupported(type, false)
                     }
                 if (missing != null) _state.update { it.copy(error = "Unsupported ${missing.second} codec") }
+            }
+        })
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                if (meter.add(droppedFrames, SystemClock.elapsedRealtime())) _state.update { it.copy(stutter = true) }
             }
         })
         player.setMediaItem(MediaItem.fromUri(uri), startMs)
@@ -83,16 +96,17 @@ class Media3Engine(
     override fun seekTo(ms: Long, exact: Boolean) {
         player.setSeekParameters(if (exact) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
         player.seekTo(ms)
+        meter.reset() // seeking drops frames by design
     }
 
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
     override fun release() = player.release()
 
     private companion object {
-        fun renderers(context: Context, decoder: Decoder) = DefaultRenderersFactory(context)
+        fun renderers(context: Context, decoder: Decoder, avoid: Set<String>) = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector { mime, secure, tunneling ->
-                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).filter { it.name !in avoid }
                 if (!MimeTypes.isVideo(mime)) return@setMediaCodecSelector all
                 when (decoder) {
                     Decoder.HARDWARE -> all.filter { it.hardwareAccelerated }

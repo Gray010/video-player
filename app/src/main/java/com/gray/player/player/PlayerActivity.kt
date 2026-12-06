@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,9 +18,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.gray.player.App
 import com.gray.player.AppTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PlayerActivity : ComponentActivity() {
     private val store by lazy { (application as App).store }
@@ -29,6 +32,11 @@ class PlayerActivity : ComponentActivity() {
     private var title by mutableStateOf("")
     private var uri: Uri? = null
     private var watchJob: Job? = null
+    private var loadJob: Job? = null
+    private var probe: Probe? = null
+    private val tried = mutableSetOf<Pair<EngineKind, Decoder>>()
+    private var thermalStatus = PowerManager.THERMAL_STATUS_NONE
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener { onThermal(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -39,6 +47,7 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         if (!load(intent)) return
+        getSystemService(PowerManager::class.java).addThermalStatusListener(mainExecutor, thermalListener)
         setContent {
             AppTheme {
                 engine?.let { current ->
@@ -48,8 +57,8 @@ class PlayerActivity : ComponentActivity() {
                         choice = choice,
                         notice = notice,
                         onNoticeShown = { notice = null },
-                        onEngine = { kind -> choice = kind; open(kind, null, current.positionMs) },
-                        onDecoder = { decoder -> choice = current.kind; open(current.kind, decoder, current.positionMs) },
+                        onEngine = { kind -> onEngineChosen(kind, current.positionMs) },
+                        onDecoder = { decoder -> onDecoderChosen(current.kind, decoder, current.positionMs) },
                         onVideoSize = { w, h ->
                             requestedOrientation = if (w >= h) {
                                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -82,29 +91,129 @@ class PlayerActivity : ComponentActivity() {
         val data = intent.data ?: run { finish(); return false }
         uri = data
         title = intent.getStringExtra(EXTRA_TITLE) ?: data.lastPathSegment ?: "Video"
-        choice = EngineKind.AUTO
-        open(EngineKind.AUTO, null, store.resumePosition(data.toString()))
+        val key = data.toString()
+        val start = store.resumePosition(key)
+        loadJob?.cancel()
+        watchJob?.cancel()
+        engine?.release()
+        engine = null
+        tried.clear()
+        loadJob = lifecycleScope.launch {
+            val p = withContext(Dispatchers.IO) { AutoPicker.probe(this@PlayerActivity, data, title) }
+            probe = p
+            val manual = parsePick(store.enginePick("file:$key"))
+            choice = manual?.kind ?: EngineKind.AUTO
+            val pick = manual ?: autoPick(key, p)
+            pick.warning?.let { notice = it }
+            open(pick.kind, pick.decoder, start)
+        }
         return true
     }
 
-    /** Auto starts on Media3 (hardware, lightest on battery) and moves to mpv if Media3 can't play the file. */
-    private fun open(kind: EngineKind, decoder: Decoder?, startMs: Long) {
+    /** Auto: what worked for this file before, else for this file type, else the codec probe. */
+    private fun autoPick(key: String, p: Probe): Pick =
+        parsePick(store.enginePick("auto:$key"))
+            ?: parsePick(store.enginePick("type:${p.typeKey}"))
+            ?: AutoPicker.pick(p, store.badDecoders)
+
+    private fun parsePick(value: String?): Pick? = value?.split(':')?.takeIf { it.size == 2 }?.let {
+        runCatching { Pick(EngineKind.valueOf(it[0]), Decoder.valueOf(it[1])) }.getOrNull()
+    }
+
+    private fun onEngineChosen(kind: EngineKind, positionMs: Long) {
+        val key = uri?.toString() ?: return
+        choice = kind
+        if (kind == EngineKind.AUTO) {
+            store.saveEnginePick("file:$key", "")
+            tried.clear()
+            val pick = probe?.let { autoPick(key, it) } ?: Pick(EngineKind.MEDIA3, Decoder.HARDWARE_COMPATIBLE)
+            open(pick.kind, pick.decoder, positionMs)
+        } else {
+            store.saveEnginePick("file:$key", "${kind.name}:${Decoder.HARDWARE_COMPATIBLE.name}")
+            open(kind, Decoder.HARDWARE_COMPATIBLE, positionMs)
+        }
+    }
+
+    private fun onDecoderChosen(kind: EngineKind, decoder: Decoder, positionMs: Long) {
+        val key = uri?.toString() ?: return
+        choice = kind
+        store.saveEnginePick("file:$key", "${kind.name}:${decoder.name}")
+        open(kind, decoder, positionMs)
+    }
+
+    private fun open(kind: EngineKind, decoder: Decoder, startMs: Long) {
         val target = uri ?: return
         watchJob?.cancel()
         engine?.release()
+        tried += kind to decoder
         val next = when (kind) {
-            EngineKind.MPV -> MpvEngine(this, target, decoder ?: Decoder.HARDWARE_COMPATIBLE, startMs)
-            else -> Media3Engine(this, target, decoder ?: Decoder.HARDWARE_COMPATIBLE, startMs)
+            EngineKind.MPV -> MpvEngine(this, target, decoder, startMs)
+            else -> Media3Engine(this, target, decoder, startMs, store.badDecoders)
         }
         engine = next
         watchJob = lifecycleScope.launch {
-            val error = next.state.first { it.error != null }.error
-            if (choice == EngineKind.AUTO && next.kind == EngineKind.MEDIA3) {
-                notice = "Switched to mpv: $error"
-                open(EngineKind.MPV, null, next.positionMs)
-            } else {
-                notice = "Can't play this file: $error"
+            val s = next.state.first { it.error != null || it.stutter }
+            s.failedDecoder?.let(store::addBadDecoder)
+            when {
+                choice != EngineKind.AUTO ->
+                    if (s.error != null) notice = "Can't play this file: ${s.error}"
+                s.error != null -> {
+                    val fallback = listOf(
+                        EngineKind.MPV to Decoder.HARDWARE_COMPATIBLE,
+                        EngineKind.MPV to Decoder.SOFTWARE,
+                    ).firstOrNull { it !in tried }
+                    if (fallback == null) {
+                        notice = "Can't play this file: ${s.error}"
+                    } else {
+                        notice = "Switched to mpv (${fallback.second.label}): ${s.error}"
+                        rememberPick(fallback, forType = kind == EngineKind.MEDIA3)
+                        open(fallback.first, fallback.second, next.positionMs)
+                    }
+                }
+                else -> {
+                    // Stutter: step to the lightest path that hasn't been tried for this file.
+                    val lighter = when {
+                        kind == EngineKind.MEDIA3 -> EngineKind.MPV to Decoder.HARDWARE
+                        decoder == Decoder.SOFTWARE -> EngineKind.MPV to Decoder.HARDWARE_COMPATIBLE
+                        decoder == Decoder.HARDWARE_COMPATIBLE -> EngineKind.MPV to Decoder.HARDWARE
+                        else -> null
+                    }?.takeIf { it !in tried }
+                    if (lighter == null) {
+                        notice = "Playback is stuttering on this file"
+                    } else {
+                        notice = "Stutter detected: switched to mpv (${lighter.second.label})"
+                        rememberPick(lighter, forType = false)
+                        open(lighter.first, lighter.second, next.positionMs)
+                    }
+                }
             }
+        }
+    }
+
+    private fun rememberPick(pick: Pair<EngineKind, Decoder>, forType: Boolean) {
+        val value = "${pick.first.name}:${pick.second.name}"
+        uri?.let { store.saveEnginePick("auto:$it", value) }
+        if (forType) probe?.let { store.saveEnginePick("type:${it.typeKey}", value) }
+    }
+
+    /** Warm phone: Auto drops to direct hardware decoding, the coolest path; hot: tell the user. */
+    private fun onThermal(status: Int) {
+        if (status <= thermalStatus) {
+            thermalStatus = status
+            return
+        }
+        thermalStatus = status
+        val current = engine ?: return
+        when {
+            status >= PowerManager.THERMAL_STATUS_SEVERE ->
+                notice = "Phone is getting hot. Consider pausing for a while."
+            status >= PowerManager.THERMAL_STATUS_MODERATE ->
+                if (choice == EngineKind.AUTO && current.kind == EngineKind.MPV && current.decoder != Decoder.HARDWARE) {
+                    notice = "Phone is warm: switched to the lightest decoder"
+                    open(EngineKind.MPV, Decoder.HARDWARE, current.positionMs)
+                } else {
+                    notice = "Phone is warm"
+                }
         }
     }
 
@@ -124,6 +233,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         watchJob?.cancel()
+        getSystemService(PowerManager::class.java).removeThermalStatusListener(thermalListener)
         engine?.release()
         engine = null
     }

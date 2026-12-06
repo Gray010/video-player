@@ -59,6 +59,23 @@ class Store(context: Context) {
     /** Keys of the most recently played videos, newest first. */
     val recent: StateFlow<List<String>> = _recent.asStateFlow()
 
+    /** Decoders that failed on this phone; Auto and Media3 skip them from then on. */
+    val badDecoders: Set<String> get() = prefs.getStringSet("bad_decoders", null).orEmpty()
+
+    /** One broken file shouldn't ban a decoder for every video, so it takes three failures. */
+    fun addBadDecoder(name: String) {
+        val failures = prefs.getInt("fail:$name", 0) + 1
+        prefs.edit {
+            putInt("fail:$name", failures)
+            if (failures >= 3) putStringSet("bad_decoders", badDecoders + name)
+        }
+    }
+
+    /** Engine and decoder that worked, saved per file and per file type as "ENGINE:DECODER". */
+    fun enginePick(key: String): String? = prefs.getString("pick:$key", null)
+
+    fun saveEnginePick(key: String, value: String) = prefs.edit { putString("pick:$key", value) }
+
     fun toggleFavorite(key: String) = toggle(_favorites, "favorites", key)
     fun toggleHidden(folderId: String) = toggle(_hidden, "hidden", folderId)
 

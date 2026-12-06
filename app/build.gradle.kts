@@ -54,4 +54,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("dev.jdtech.mpv:libmpv:1.1.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    testImplementation("junit:junit:4.13.2")
 }

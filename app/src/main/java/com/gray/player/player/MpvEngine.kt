@@ -2,6 +2,7 @@ package com.gray.player.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import dev.jdtech.mpv.MPVLib
@@ -24,6 +25,8 @@ class MpvEngine(
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
     @Volatile private var position = startMs
+    private val meter = StutterMeter()
+    private val lastDrops = mutableMapOf<String, Long>()
     private var loaded = false
     private var released = false
 
@@ -60,6 +63,8 @@ class MpvEngine(
         observeProperty("eof-reached", MpvFormat.MPV_FORMAT_FLAG)
         observeProperty("video-params/w", MpvFormat.MPV_FORMAT_INT64)
         observeProperty("video-params/h", MpvFormat.MPV_FORMAT_INT64)
+        observeProperty("frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
+        observeProperty("decoder-frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
     }
 
     override val positionMs: Long get() = position
@@ -102,6 +107,7 @@ class MpvEngine(
 
     override fun seekTo(ms: Long, exact: Boolean) {
         position = ms
+        meter.reset()
         mpv.command(arrayOf("seek", seconds(ms), if (exact) "absolute+exact" else "absolute+keyframes"))
     }
 
@@ -125,6 +131,10 @@ class MpvEngine(
         when (property) {
             "video-params/w" -> _state.update { it.copy(videoWidth = value.toInt()) }
             "video-params/h" -> _state.update { it.copy(videoHeight = value.toInt()) }
+            "frame-drop-count", "decoder-frame-drop-count" -> {
+                val delta = value - (lastDrops.put(property, value) ?: value)
+                if (meter.add(delta.toInt(), SystemClock.elapsedRealtime())) _state.update { it.copy(stutter = true) }
+            }
         }
     }
 

@@ -22,6 +22,10 @@ data class EngineState(
     val videoHeight: Int = 0,
     /** Set when this engine cannot play the file; Auto then hands over to the other engine. */
     val error: String? = null,
+    /** Name of the decoder that failed, so it can be skipped next time. */
+    val failedDecoder: String? = null,
+    /** Set when frames keep dropping; Auto then moves to a lighter path. */
+    val stutter: Boolean = false,
 )
 
 /** One playback backend. Created per file; [release] it before making another. */
