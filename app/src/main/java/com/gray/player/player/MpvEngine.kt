@@ -30,7 +30,7 @@ class MpvEngine(
     // Direct-to-surface decoding is the most battery-friendly path; the other modes render with GL.
     private val vo = if (decoder == Decoder.HARDWARE) "mediacodec_embed" else "gpu"
 
-    private val mpv = MPVLib.create(context).apply {
+    private val mpv = (MPVLib.create(context) ?: error("libmpv failed to start")).apply {
         setOptionString("profile", "fast")
         setOptionString("vo", vo)
         setOptionString("gpu-context", "android")

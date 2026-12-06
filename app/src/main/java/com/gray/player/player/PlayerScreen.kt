@@ -132,6 +132,7 @@ fun PlayerScreen(
         }
         val fitWidth = if (maxWidth / maxHeight > ratio) maxHeight * ratio else maxWidth
         val fitHeight = fitWidth / ratio
+        val fillZoom = (maxWidth / fitWidth).coerceAtLeast(maxHeight / fitHeight).coerceIn(1f, 4f)
         // SurfaceView ignores graphicsLayer scaling, so zoom by laying the surface out bigger than the screen.
         key(engine) {
             AndroidView(
@@ -295,11 +296,7 @@ fun PlayerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         ChipButton("Rotate", onRotate)
                         ChipButton(if (zoom > 1f) "Fit" else "Fill") {
-                            zoom = if (zoom > 1f) {
-                                1f
-                            } else {
-                                (maxWidth / fitWidth).coerceAtLeast(maxHeight / fitHeight).coerceIn(1f, 4f)
-                            }
+                            zoom = if (zoom > 1f) 1f else fillZoom
                         }
                         ChipButton("${speed.toString().removeSuffix(".0")}×") {
                             speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
