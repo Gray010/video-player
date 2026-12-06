@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class SortBy { NAME, DATE, SIZE, LENGTH }
-enum class Layout { LIST, GRID, BIG }
+enum class Layout { LIST, GRID, BIG, TREE }
 
 /** Watch progress of one video. */
 data class Progress(val positionMs: Long, val durationMs: Long) {

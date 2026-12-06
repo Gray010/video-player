@@ -143,7 +143,7 @@ fun ParentLabel(parent: String) {
 }
 
 @Composable
-private fun MoreButton(onClick: () -> Unit) {
+internal fun MoreButton(onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(iconSize(30))) {
         Icon(Icons.Filled.MoreVert, "More", tint = Aether.Sub, modifier = Modifier.size(iconSize(18)))
     }

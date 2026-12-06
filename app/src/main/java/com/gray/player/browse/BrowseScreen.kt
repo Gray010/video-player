@@ -68,6 +68,8 @@ import com.gray.player.data.Store
 import com.gray.player.data.Video
 import com.gray.player.data.VideoRepository
 
+private val Layout.listLike get() = this == Layout.LIST || this == Layout.TREE
+
 private enum class Scope(val label: String) { FOLDERS("Folders"), ALL("All videos"), FAVORITES("Favorites") }
 
 /** The Files tab: folders, all videos and favorites, with search, layouts and sort. */
@@ -159,9 +161,9 @@ fun BrowseScreen(
                 PillText("${if (showFolders) folders.size else shown.size} items")
                 Spacer(Modifier.weight(1f))
                 Segmented(
-                    options = listOf("Grid", "List", "Big"),
-                    selected = when (layout) { Layout.GRID -> 0; Layout.LIST -> 1; Layout.BIG -> 2 },
-                    onSelect = { store.setLayout(listOf(Layout.GRID, Layout.LIST, Layout.BIG)[it]) },
+                    options = listOf("Grid", "List", "Big", "Tree"),
+                    selected = listOf(Layout.GRID, Layout.LIST, Layout.BIG, Layout.TREE).indexOf(layout),
+                    onSelect = { store.setLayout(listOf(Layout.GRID, Layout.LIST, Layout.BIG, Layout.TREE)[it]) },
                 )
                 Spacer(Modifier.weight(1f))
                 SortMenu(sort, descending, store::setSort, showHidden, onToggleHidden = { Settings.showHidden.value = !showHidden })
@@ -177,17 +179,25 @@ fun BrowseScreen(
         Spacer(Modifier.height(12.dp))
     } }) { top ->
         val columns = when (layout) {
-            Layout.LIST -> GridCells.Adaptive(400.dp)
+            Layout.LIST, Layout.TREE -> GridCells.Adaptive(400.dp)
             Layout.GRID -> GridCells.Adaptive(Settings.tileMinWidth.value.dp)
             Layout.BIG -> GridCells.Adaptive((Settings.tileMinWidth.value * 2).dp)
         }
         when {
             videos == null -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }
+            showFolders && layout == Layout.TREE -> TreeList(
+                folders, hidden, videoOrder, top, selected,
+                onOpen = onOpen,
+                onToggleSelect = { v -> selected = if (v.id in selected) selected - v.id else selected + v.id },
+                onMore = { sheet = it },
+                onOpenFolder = { onFolder(it) },
+                onToggleHidden = { store.toggleHidden(it) },
+            )
             showFolders -> LazyVerticalGrid(
                 columns = columns,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(if (layout == Layout.LIST) 10.dp else 18.dp),
+                verticalArrangement = Arrangement.spacedBy(if (layout.listLike) 10.dp else 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(folders, key = { it.id }) { folder ->
@@ -213,14 +223,14 @@ fun BrowseScreen(
                 columns = columns,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(if (layout == Layout.LIST) 10.dp else 18.dp),
+                verticalArrangement = Arrangement.spacedBy(if (layout.listLike) 10.dp else 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(shown, key = { it.id }) { video ->
                     val isSelected = if (selecting) video.id in selected else null
                     val toggle = { selected = if (video.id in selected) selected - video.id else selected + video.id }
                     val click = { if (selecting) toggle() else onOpen(video) }
-                    if (layout == Layout.LIST) {
+                    if (layout.listLike) {
                         VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
                     } else {
                         VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
@@ -312,7 +322,7 @@ private fun FolderItem(
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        if (layout == Layout.LIST) {
+        if (layout.listLike) {
             FolderRow(folder, hidden, unwatched, onClick = onOpen, onMore = { menu = true })
         } else {
             FolderTile(folder, hidden, unwatched, onClick = onOpen, onMore = { menu = true })

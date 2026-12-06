@@ -105,7 +105,7 @@ fun SettingsScreen(store: Store) {
         item {
             ChoiceRaw(
                 "Files view", null,
-                listOf(Layout.GRID to "Grid", Layout.LIST to "List", Layout.BIG to "Big"),
+                listOf(Layout.GRID to "Grid", Layout.LIST to "List", Layout.BIG to "Big", Layout.TREE to "Tree"),
                 layout, store::setLayout,
             )
         }
