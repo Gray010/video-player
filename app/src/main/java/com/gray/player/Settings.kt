@@ -83,9 +83,25 @@ object Settings {
     val startTab = Setting("start_tab", "HOME")
     val showHidden = Setting("show_hidden", false)
     val tileMinWidth = Setting("tile_min_width", 160)
+
+    // Gallery (defaults from Gray's Gallery explorer export, Dec 6)
+    val galleryStyle = Setting("gallery_style", "Cards") // Grid, Cards, Masonry
+    val gridColumns = Setting("grid_columns", 2) // 0 = as many as fit
+    val gapAcross = Setting("gap_across", 8)
+    val gapDown = Setting("gap_down", 18)
+    val sideMargin = Setting("side_margin", 10)
+    val groupBy = Setting("group_by", "Month") // None, Day, Month, Folder
+    val stickySections = Setting("sticky_sections", true)
+    val labels = Setting("labels", "Hidden") // Below, Overlay, Hidden
+    val titleLines = Setting("title_lines", 2)
+    val lengthBadge = Setting("length_badge", true)
+    val folderStyle = Setting("folder_style", "Stack") // Icon, Cover, Stack, Mosaic
+    val folderColumns = Setting("folder_columns", 2)
+    val folderAspect = Setting("folder_aspect", "3:2")
+    val showParent = Setting("show_parent", true)
     val thumbAspect = Setting("thumb_aspect", "16:10")
     val thumbFit = Setting("thumb_fit", "Fit")
-    val thumbBackdrop = Setting("thumb_backdrop", "Black")
+    val thumbBackdrop = Setting("thumb_backdrop", "Blur")
     val thumbFrame = Setting("thumb_frame", 0)
     val showResumeBar = Setting("show_resume_bar", true)
     val showLabels = Setting("show_labels", true)
@@ -97,19 +113,27 @@ object Settings {
     val accent = Setting("accent", "Indigo")
     val highlight = Setting("highlight", "Cyan")
     val background = Setting("background", "OLED")
-    val cornerRadius = Setting("corner_radius", 14)
+    val cornerRadius = Setting("corner_radius", 6)
     val seekThickness = Setting("seek_thickness", 3)
     val controlScale = Setting("control_scale", 1f)
     val textScale = Setting("text_scale", 1f)
-    val iconScale = Setting("icon_scale", 1.25f)
+    val iconScale = Setting("icon_scale", 1.35f)
+    val titleSize = Setting("title_size", 26)
+    val showBorders = Setting("show_borders", false)
+    val showPathBar = Setting("show_path_bar", false)
+    val showStoragePill = Setting("show_storage_pill", false)
     val glassStrength = Setting("glass_strength", 0.18f)
 
     /** Tile shape for [video]-sized frames; "Original" follows each video's own shape. */
-    fun thumbRatio(width: Int, height: Int): Float =
-        if (thumbAspect.value == "Original" && width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.5f, 2.4f) else thumbRatio
+    fun thumbRatio(width: Int, height: Int, original: Boolean = false): Float =
+        if ((original || thumbAspect.value == "Original") && width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.5f, 2.4f) else thumbRatio
 
-    val thumbRatio: Float
-        get() = when (thumbAspect.value) {
+    val folderRatio: Float get() = ratio(folderAspect.value)
+    val thumbRatio: Float get() = ratio(thumbAspect.value)
+
+    private fun ratio(name: String): Float =
+        when (name) {
+            "3:2" -> 3f / 2f
             "16:9" -> 16f / 9f
             "4:3" -> 4f / 3f
             "1:1" -> 1f

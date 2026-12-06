@@ -64,7 +64,7 @@ fun SettingsScreen(store: Store) {
     val sort by store.sort.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
-    CollapsingHeader(header = { ScreenHeader("Settings", Icons.Filled.SettingsIcon) }) { top ->
+    CollapsingHeader(header = { ScreenHeader("Settings", Icons.Filled.SettingsIcon) }) { top, _ ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 32.dp)) {
 
         item { Section("Playback") }
@@ -124,6 +124,30 @@ fun SettingsScreen(store: Store) {
         item { Toggle("Dim watched videos", null, Settings.dimWatched) }
         item { Toggle("Show hidden folders", null, Settings.showHidden) }
         item { Toggle("Play preview automatically", "In the ⋮ preview sheet, muted", Settings.previewAutoplay) }
+
+        item { Section("Gallery") }
+        item { Choice("Style", null, listOf("Cards", "Grid", "Masonry").map { it to it }, Settings.galleryStyle) }
+        item { IntSlider("Columns", Settings.gridColumns, 0..5) { if (it == 0) "Auto" else "$it" } }
+        item { IntSlider("Gap across", Settings.gapAcross, 0..24, step = 2) { "$it dp" } }
+        item { IntSlider("Gap down", Settings.gapDown, 0..32, step = 2) { "$it dp" } }
+        item { IntSlider("Side margin", Settings.sideMargin, 0..24, step = 2) { "$it dp" } }
+        item { Choice("Group by", null, listOf("None", "Day", "Month", "Folder").map { it to it }, Settings.groupBy) }
+        item { Toggle("Pin section titles while scrolling", null, Settings.stickySections) }
+        item { Choice("Video names", null, listOf("Below", "Overlay", "Hidden").map { it to it }, Settings.labels) }
+        item { IntSlider("Name lines", Settings.titleLines, 1..3) { "$it" } }
+        item { Toggle("Length on thumbnail", null, Settings.lengthBadge) }
+
+        item { Section("Folders") }
+        item { Choice("Folder look", null, listOf("Icon", "Cover", "Stack", "Mosaic").map { it to it }, Settings.folderStyle) }
+        item { IntSlider("Folder columns", Settings.folderColumns, 0..4) { if (it == 0) "Auto" else "$it" } }
+        item { Choice("Folder shape", null, listOf("3:2", "16:10", "16:9", "4:3", "1:1").map { it to it }, Settings.folderAspect) }
+        item { Toggle("Show parent folder", null, Settings.showParent) }
+
+        item { Section("Top bar") }
+        item { IntSlider("Title size", Settings.titleSize, 18..32) { "$it sp" } }
+        item { Toggle("Show storage path", null, Settings.showPathBar) }
+        item { Toggle("Show free space", null, Settings.showStoragePill) }
+        item { Toggle("Card borders", null, Settings.showBorders) }
 
         item { Section("Thumbnails") }
         item { Choice("Show", null, listOf("Fit" to "Whole frame", "Crop" to "Fill tile (crop)"), Settings.thumbFit) }

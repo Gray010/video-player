@@ -49,7 +49,7 @@ object Aether {
     val Text = Color(0xFFF4F4F6)
     val Sub = Color(0xFFA1A1AA)
     val Dim = Color(0xFF71717A)
-    val Border = Color.White.copy(alpha = 0.09f)
+    val Border: Color get() = if (Settings.showBorders.value) Color.White.copy(alpha = 0.09f) else Color.Transparent
     val BorderHi = Color.White.copy(alpha = 0.16f)
 
     /** Folder colours stay fixed (not tied to the accent), picked by name so a folder keeps its colour. */

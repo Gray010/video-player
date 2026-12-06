@@ -77,7 +77,7 @@ fun HomeScreen(
         recent.mapNotNull { byKey[it] }.filter { progress[it.key]?.watched == false }.take(5)
     }
 
-    CollapsingHeader(header = { ScreenHeader("Aether", AppIcons.Logo) }) { top ->
+    CollapsingHeader(header = { ScreenHeader("Aether", AppIcons.Logo) }) { top, _ ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 26.dp)) {
         if (all.isEmpty()) {
             item { Text("No videos on this phone yet.", color = Aether.Sub, modifier = Modifier.padding(18.dp)) }

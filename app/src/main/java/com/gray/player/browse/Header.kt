@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import com.gray.player.Aether
+import com.gray.player.Settings
 import com.gray.player.iconSize
 
 /** Screen header from the design: gradient badge, title, storage pill. */
@@ -65,10 +66,10 @@ fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            title, color = Aether.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp,
+            title, color = Aether.Text, fontSize = Settings.titleSize.value.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
-        StoragePill()
+        if (Settings.showStoragePill.value) StoragePill()
     }
 }
 
@@ -96,10 +97,10 @@ fun StoragePill() {
 
 /**
  * A top bar that slides away as the list scrolls down and comes back as soon as you scroll up.
- * [content] gets the bar's height to use as top padding.
+ * [content] gets the bar's height to use as top padding, and where the bar's bottom edge is right now (px).
  */
 @Composable
-fun CollapsingHeader(header: @Composable () -> Unit, content: @Composable (Dp) -> Unit) {
+fun CollapsingHeader(header: @Composable () -> Unit, content: @Composable (top: Dp, barBottom: () -> Int) -> Unit) {
     var height by remember { mutableIntStateOf(0) }
     var offset by remember { mutableFloatStateOf(0f) }
     val connection = remember {
@@ -111,7 +112,7 @@ fun CollapsingHeader(header: @Composable () -> Unit, content: @Composable (Dp) -
         }
     }
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(connection)) {
-        content(with(LocalDensity.current) { height.toDp() })
+        content(with(LocalDensity.current) { height.toDp() }) { (height + offset).toInt() }
         Box(
             Modifier.fillMaxWidth().onSizeChanged { height = it.height }
                 .graphicsLayer { translationY = offset }.background(Aether.Oled),

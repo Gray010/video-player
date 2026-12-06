@@ -2,6 +2,19 @@ package com.gray.player.browse
 
 import com.gray.player.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -148,7 +162,7 @@ fun BrowseScreen(
         )
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SearchField(query, onChange = { query = it })
-            Text(
+            if (Settings.showPathBar.value) Text(
                 "/storage/emulated/0/" + (currentFolder?.path ?: ""),
                 color = Aether.Cyan,
                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium),
@@ -177,10 +191,13 @@ fun BrowseScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
-    } }) { top ->
-        val columns = when (layout) {
+    } }) { top, barBottom ->
+        val side = Settings.sideMargin.value.dp
+        val gapX = Settings.gapAcross.value.dp
+        val gapY = if (layout.listLike) 10.dp else Settings.gapDown.value.dp
+        val folderColumns = when (layout) {
             Layout.LIST, Layout.TREE -> GridCells.Adaptive(400.dp)
-            Layout.GRID -> GridCells.Adaptive(Settings.tileMinWidth.value.dp)
+            Layout.GRID -> Settings.folderColumns.value.let { if (it > 0) GridCells.Fixed(it) else GridCells.Adaptive(Settings.tileMinWidth.value.dp) }
             Layout.BIG -> GridCells.Adaptive((Settings.tileMinWidth.value * 2).dp)
         }
         when {
@@ -194,10 +211,10 @@ fun BrowseScreen(
                 onToggleHidden = { store.toggleHidden(it) },
             )
             showFolders -> LazyVerticalGrid(
-                columns = columns,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(if (layout.listLike) 10.dp else 18.dp),
+                columns = folderColumns,
+                contentPadding = PaddingValues(start = side, end = side, top = top, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(gapX),
+                verticalArrangement = Arrangement.spacedBy(gapY),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(folders, key = { it.id }) { folder ->
@@ -219,24 +236,15 @@ fun BrowseScreen(
                     color = Aether.Sub,
                 )
             }
-            else -> LazyVerticalGrid(
-                columns = columns,
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(if (layout.listLike) 10.dp else 18.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(shown, key = { it.id }) { video ->
-                    val isSelected = if (selecting) video.id in selected else null
-                    val toggle = { selected = if (video.id in selected) selected - video.id else selected + video.id }
-                    val click = { if (selecting) toggle() else onOpen(video) }
-                    if (layout.listLike) {
-                        VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
-                    } else {
-                        VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
-                    }
+            else -> VideoGallery(shown, layout, PaddingValues(start = side, end = side, top = top, bottom = 32.dp), gapX, gapY, barBottom) { video, original ->
+                val isSelected = if (selecting) video.id in selected else null
+                val toggle = { selected = if (video.id in selected) selected - video.id else selected + video.id }
+                val click = { if (selecting) toggle() else onOpen(video) }
+                if (layout.listLike) {
+                    VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
+                } else {
+                    VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video }, original = original)
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(8.dp)) }
             }
         }
     }
@@ -461,4 +469,99 @@ private fun folderComparator(sort: SortBy, descending: Boolean): Comparator<Fold
         SortBy.LENGTH -> compareBy { it.videos.size }
     }
     return if (descending) base.reversed() else base
+}
+
+/** Videos split into sections by the "Group by" setting; date groups come newest first. */
+private fun sections(videos: List<Video>, mode: String): List<Pair<String, List<Video>>> {
+    if (mode == "None") return listOf("" to videos)
+    val format = SimpleDateFormat(if (mode == "Day") "EEE, d MMM yyyy" else "MMMM yyyy", Locale.getDefault())
+    val groups = videos.groupBy { if (mode == "Folder") it.folderName else format.format(Date(it.dateAdded)) }.toList()
+    return if (mode == "Folder") groups else groups.sortedByDescending { (_, v) -> v.maxOf { it.dateAdded } }
+}
+
+/**
+ * The video gallery: uniform grid, or masonry where each tile keeps the video's own shape,
+ * with section headers that stick under the top bar while their videos scroll past.
+ */
+@Composable
+private fun VideoGallery(
+    videos: List<Video>,
+    layout: Layout,
+    padding: PaddingValues,
+    gapX: Dp,
+    gapY: Dp,
+    barBottom: () -> Int,
+    tile: @Composable (Video, Boolean) -> Unit,
+) {
+    val mode = Settings.groupBy.value
+    val groups = remember(videos, mode) { sections(videos, mode) }
+    // Section title for each position in the list, headers included, to know which header to pin.
+    val titleAt = remember(groups) {
+        buildList { groups.forEach { (t, v) -> if (t.isNotEmpty()) add(t); repeat(v.size) { add(t) } } }
+    }
+    val masonry = Settings.galleryStyle.value == "Masonry" && !layout.listLike
+    val fixed = Settings.gridColumns.value
+    val minWidth = when (layout) {
+        Layout.LIST, Layout.TREE -> 400.dp
+        Layout.BIG -> (Settings.tileMinWidth.value * 2).dp
+        Layout.GRID -> Settings.tileMinWidth.value.dp
+    }
+    val useFixed = layout == Layout.GRID && fixed > 0
+    val gridState = rememberLazyGridState()
+    val staggeredState = rememberLazyStaggeredGridState()
+    val first by remember(masonry) {
+        derivedStateOf {
+            if (masonry) staggeredState.firstVisibleItemIndex to staggeredState.firstVisibleItemScrollOffset
+            else gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        if (masonry) {
+            LazyVerticalStaggeredGrid(
+                columns = if (useFixed) StaggeredGridCells.Fixed(fixed) else StaggeredGridCells.Adaptive(minWidth),
+                state = staggeredState,
+                contentPadding = padding,
+                horizontalArrangement = Arrangement.spacedBy(gapX),
+                verticalItemSpacing = gapY,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                groups.forEach { (title, list) ->
+                    if (title.isNotEmpty()) item(key = "h:$title", span = StaggeredGridItemSpan.FullLine) { SectionHeader(title) }
+                    staggeredItems(list, key = { it.id }) { tile(it, true) }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = if (useFixed) GridCells.Fixed(fixed) else GridCells.Adaptive(minWidth),
+                state = gridState,
+                contentPadding = padding,
+                horizontalArrangement = Arrangement.spacedBy(gapX),
+                verticalArrangement = Arrangement.spacedBy(gapY),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                groups.forEach { (title, list) ->
+                    if (title.isNotEmpty()) item(key = "h:$title", span = { GridItemSpan(maxLineSpan) }) { SectionHeader(title) }
+                    items(list, key = { it.id }) { tile(it, false) }
+                }
+            }
+        }
+        val (index, scrolled) = first
+        val pinned = titleAt.getOrNull(index).orEmpty()
+        if (Settings.stickySections.value && pinned.isNotEmpty() && (index > 0 || scrolled > 0)) {
+            SectionHeader(
+                pinned,
+                Modifier.offset { IntOffset(0, barBottom()) }.fillMaxWidth().background(Aether.Oled)
+                    .padding(start = padding.calculateLeftPadding(LayoutDirection.Ltr)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title, color = Aether.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        modifier = modifier.padding(top = 4.dp, bottom = 12.dp),
+    )
 }
