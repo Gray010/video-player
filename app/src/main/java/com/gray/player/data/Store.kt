@@ -77,6 +77,11 @@ class Store(context: Context) {
     fun saveEnginePick(key: String, value: String) = prefs.edit { putString("pick:$key", value) }
 
     fun toggleFavorite(key: String) = toggle(_favorites, "favorites", key)
+    fun setFavorite(keys: Collection<String>, favorite: Boolean) {
+        _favorites.update { if (favorite) it + keys else it - keys.toSet() }
+        prefs.edit { putStringSet("favorites", _favorites.value) }
+    }
+
     fun toggleHidden(folderId: String) = toggle(_hidden, "hidden", folderId)
 
     fun setSort(sort: SortBy) {

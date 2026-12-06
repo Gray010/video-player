@@ -25,14 +25,20 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -83,9 +90,18 @@ fun BrowseScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var showHidden by rememberSaveable { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Video?>(null) }
+    var renaming by remember { mutableStateOf<Video?>(null) }
+    var confirmDelete by remember { mutableStateOf<List<Video>?>(null) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    val selecting = selected.isNotEmpty()
+    val actions = rememberFileActions(onChanged = { selected = emptySet(); repository.refresh() })
 
-    BackHandler(enabled = query.isNotEmpty() || folderId != null) {
-        if (query.isNotEmpty()) query = "" else onFolder(null)
+    BackHandler(enabled = selecting || query.isNotEmpty() || folderId != null) {
+        when {
+            selecting -> selected = emptySet()
+            query.isNotEmpty() -> query = ""
+            else -> onFolder(null)
+        }
     }
 
     val all = videos.orEmpty()
@@ -107,8 +123,22 @@ fun BrowseScreen(
     val showFolders = query.isBlank() && currentFolder == null && scope == Scope.FOLDERS.ordinal
     val atRoot = query.isBlank() && currentFolder == null
 
+    val selectedVideos = all.filter { it.id in selected }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(
+        if (selecting) {
+            SelectionBar(
+                count = selected.size,
+                onClose = { selected = emptySet() },
+                onSelectAll = { selected = shown.map { it.id }.toSet() },
+                onFavorite = {
+                    val keys = selectedVideos.map { it.key }
+                    store.setFavorite(keys, favorite = !favorites.containsAll(keys))
+                    selected = emptySet()
+                },
+                onShare = { actions.share(selectedVideos) },
+                onDelete = { confirmDelete = selectedVideos },
+            )
+        } else ScreenHeader(
             title = currentFolder?.name ?: "Files",
             icon = AppIcons.Folder,
             onBack = if (currentFolder != null) ({ onFolder(null) }) else null,
@@ -186,10 +216,13 @@ fun BrowseScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(shown, key = { it.id }) { video ->
+                    val isSelected = if (selecting) video.id in selected else null
+                    val toggle = { selected = if (video.id in selected) selected - video.id else selected + video.id }
+                    val click = { if (selecting) toggle() else onOpen(video) }
                     if (layout == Layout.LIST) {
-                        VideoRow(video, progress[video.key], onClick = { onOpen(video) }, onMore = { sheet = video })
+                        VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
                     } else {
-                        VideoTile(video, progress[video.key], onClick = { onOpen(video) }, onMore = { sheet = video })
+                        VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(8.dp)) }
@@ -204,9 +237,64 @@ fun BrowseScreen(
             resumeMs = store.resumePosition(video.key),
             onToggleFavorite = { store.toggleFavorite(video.key) },
             onPlay = { sheet = null; onOpen(video) },
+            onRename = { sheet = null; renaming = video },
+            onDelete = { sheet = null; confirmDelete = listOf(video) },
             onDismiss = { sheet = null },
         )
     }
+    renaming?.let { video ->
+        RenameDialog(video, onDismiss = { renaming = null }) { name ->
+            renaming = null
+            actions.rename(video, name)
+        }
+    }
+    confirmDelete?.let { list ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(if (list.size == 1) "Delete this video?" else "Delete ${list.size} videos?") },
+            text = { Text("They go to the phone's trash, where you can restore them for 30 days.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = null; actions.delete(list) }) { Text("Delete", color = Color(0xFFF87171)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            containerColor = Aether.Card,
+        )
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onFavorite: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel selection", tint = Aether.Text) }
+        Text("$count selected", color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        TextButton(onClick = onSelectAll) { Text("All", color = Aether.Cyan) }
+        IconButton(onClick = onFavorite) { Icon(Icons.Filled.Favorite, "Favorite", tint = Aether.Text) }
+        IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share", tint = Aether.Text) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete", tint = Color(0xFFF87171)) }
+    }
+}
+
+@Composable
+private fun RenameDialog(video: Video, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var name by remember { mutableStateOf(video.name.substringBeforeLast('.')) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename") },
+        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text("Rename") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = Aether.Card,
+    )
 }
 
 fun List<Video>.toFolders(): List<Folder> =

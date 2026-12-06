@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +55,13 @@ val CardShape = RoundedCornerShape(16.dp)
 
 /** Clean 16:10 frame: no text on the picture, only a thin resume line. */
 @Composable
-fun Thumbnail(video: Video, progress: Progress?, modifier: Modifier = Modifier, radius: Dp = 14.dp) {
+fun Thumbnail(
+    video: Video,
+    progress: Progress?,
+    modifier: Modifier = Modifier,
+    radius: Dp = 14.dp,
+    selected: Boolean? = null,
+) {
     val watched = progress?.watched == true
     val shape = RoundedCornerShape(radius)
     Box(
@@ -61,7 +69,7 @@ fun Thumbnail(video: Video, progress: Progress?, modifier: Modifier = Modifier, 
             .aspectRatio(16f / 10f)
             .clip(shape)
             .background(Aether.Card)
-            .border(1.dp, Aether.Border, shape),
+            .border(if (selected == true) 2.dp else 1.dp, if (selected == true) Aether.Cyan else Aether.Border, shape),
     ) {
         AsyncImage(
             model = Thumb(video.uri),
@@ -72,6 +80,16 @@ fun Thumbnail(video: Video, progress: Progress?, modifier: Modifier = Modifier, 
         if (progress != null && !watched && progress.fraction > 0.01f) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.2f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress.fraction).background(Aether.Indigo))
+            }
+        }
+        if (selected != null) {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(CircleShape)
+                    .background(if (selected) Aether.Cyan else Aether.Oled.copy(alpha = 0.5f))
+                    .border(1.5.dp, if (selected) Aether.Cyan else Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) Icon(Icons.Filled.Check, "Selected", tint = Aether.Oled, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -113,10 +131,17 @@ private fun MoreButton(onClick: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun VideoTile(video: Video, progress: Progress?, onClick: () -> Unit, onMore: () -> Unit) {
+fun VideoTile(
+    video: Video,
+    progress: Progress?,
+    selected: Boolean?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMore: () -> Unit,
+) {
     val context = LocalContext.current
-    Column(Modifier.clip(TileShape).combinedClickable(onClick = onClick, onLongClick = onMore)) {
-        Thumbnail(video, progress, Modifier.fillMaxWidth())
+    Column(Modifier.clip(TileShape).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+        Thumbnail(video, progress, Modifier.fillMaxWidth(), selected = selected)
         Row(Modifier.padding(start = 2.dp, top = 8.dp), verticalAlignment = Alignment.Top) {
             TitleAndMeta(
                 video.name.substringBeforeLast('.'),
@@ -131,14 +156,22 @@ fun VideoTile(video: Video, progress: Progress?, onClick: () -> Unit, onMore: ()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun VideoRow(video: Video, progress: Progress?, onClick: () -> Unit, onMore: () -> Unit) {
+fun VideoRow(
+    video: Video,
+    progress: Progress?,
+    selected: Boolean?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onMore: () -> Unit,
+) {
     val context = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(Aether.Card).border(1.dp, Aether.Border, CardShape)
-            .combinedClickable(onClick = onClick, onLongClick = onMore).padding(10.dp),
+        Modifier.fillMaxWidth().clip(CardShape).background(if (selected == true) Aether.Hover else Aether.Card)
+            .border(1.dp, Aether.Border, CardShape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumbnail(video, progress, Modifier.width(96.dp), radius = 10.dp)
+        Thumbnail(video, progress, Modifier.width(96.dp), radius = 10.dp, selected = selected)
         Spacer(Modifier.width(12.dp))
         TitleAndMeta(
             video.name.substringBeforeLast('.'),

@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +62,8 @@ fun PreviewSheet(
     resumeMs: Long,
     onToggleFavorite: () -> Unit,
     onPlay: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -146,7 +149,11 @@ fun PreviewSheet(
                     Icon(Icons.Filled.Share, "Share")
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Row(Modifier.padding(top = 8.dp)) {
+                TextButton(onClick = onRename) { Text("Rename", color = Aether.Text) }
+                TextButton(onClick = onDelete) { Text("Delete", color = Color(0xFFF87171)) }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
