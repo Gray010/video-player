@@ -1,0 +1,42 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Test and build debug APK
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "aether-${GITHUB_RUN_NUMBER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aether-debug-${{ github.run_number }}
+          path: aether-*.apk
+      # A rolling "latest" pre-release, so the newest APK is always one tap away on the phone.
+      - name: Publish latest build
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest aether-*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Aether build #${GITHUB_RUN_NUMBER} (${GITHUB_REF_NAME})" \
+            --notes "Debug build of ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}. Install the APK on your phone; it updates the previous build in place."

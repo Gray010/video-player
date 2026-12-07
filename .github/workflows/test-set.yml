@@ -1,0 +1,25 @@
+name: test-set
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/make-test-set.sh, .github/workflows/test-set.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg zip
+      - run: tools/make-test-set.sh aether-test-set
+      - run: zip -r -0 aether-test-set.zip aether-test-set
+      - name: Publish to the test-set release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-set --yes --cleanup-tag || true
+          gh release create test-set aether-test-set.zip --prerelease --title "Aether test set" \
+            --notes "Generated test clips (public domain). See README.txt inside." --target "$GITHUB_SHA"

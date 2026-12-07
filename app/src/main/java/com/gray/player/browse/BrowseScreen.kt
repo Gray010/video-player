@@ -1,0 +1,581 @@
+package com.gray.player.browse
+
+import com.gray.player.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import android.net.Uri
+import com.gray.player.network.NetworkBrowser
+import com.gray.player.network.SmbServers
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gray.player.Aether
+import com.gray.player.PillText
+import com.gray.player.data.Folder
+import com.gray.player.data.Layout
+import com.gray.player.data.SortBy
+import com.gray.player.data.Store
+import com.gray.player.data.Video
+import com.gray.player.data.VideoRepository
+
+private val Layout.listLike get() = this == Layout.LIST || this == Layout.TREE
+
+private enum class Scope(val label: String) { FOLDERS("Folders"), ALL("All videos"), FAVORITES("Favorites"), NETWORK("Network") }
+
+/** The Files tab: folders, all videos and favorites, with search, layouts and sort. */
+@Composable
+fun BrowseScreen(
+    repository: VideoRepository,
+    store: Store,
+    folderId: String?,
+    onFolder: (String?) -> Unit,
+    onOpen: (Video) -> Unit,
+    servers: SmbServers,
+    onPlayLink: (Uri, String) -> Unit,
+) {
+    val videos by repository.videos.collectAsStateWithLifecycle()
+    val favorites by store.favorites.collectAsStateWithLifecycle()
+    val hidden by store.hiddenFolders.collectAsStateWithLifecycle()
+    val progress by store.progress.collectAsStateWithLifecycle()
+    val sort by store.sort.collectAsStateWithLifecycle()
+    val descending by store.descending.collectAsStateWithLifecycle()
+    val layout by store.layout.collectAsStateWithLifecycle()
+
+    var scope by rememberSaveable { mutableIntStateOf(Scope.FOLDERS.ordinal) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val showHidden = Settings.showHidden.value
+    var sheet by remember { mutableStateOf<Video?>(null) }
+    var renaming by remember { mutableStateOf<Video?>(null) }
+    var confirmDelete by remember { mutableStateOf<List<Video>?>(null) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    val selecting = selected.isNotEmpty()
+    val actions = rememberFileActions(onChanged = { selected = emptySet(); repository.refresh() })
+
+    BackHandler(enabled = selecting || query.isNotEmpty() || folderId != null) {
+        when {
+            selecting -> selected = emptySet()
+            query.isNotEmpty() -> query = ""
+            else -> onFolder(null)
+        }
+    }
+
+    val all = videos.orEmpty()
+    val folders = remember(all, hidden, showHidden, sort, descending) {
+        all.toFolders().filter { showHidden || it.id !in hidden }.sortedWith(folderComparator(sort, descending))
+    }
+    val currentFolder = remember(all, folderId) { folderId?.let { id -> all.toFolders().firstOrNull { it.id == id } } }
+    val visible = remember(all, hidden, showHidden) { if (showHidden) all else all.filter { it.folderId !in hidden } }
+    val videoOrder = remember(sort, descending) { videoComparator(sort, descending) }
+    val shown = remember(visible, currentFolder, scope, query, favorites, videoOrder) {
+        when {
+            query.isNotBlank() -> visible.filter { it.name.contains(query.trim(), ignoreCase = true) }
+            currentFolder != null -> currentFolder.videos
+            scope == Scope.ALL.ordinal -> visible
+            scope == Scope.FAVORITES.ordinal -> visible.filter { it.key in favorites }
+            else -> emptyList()
+        }.sortedWith(videoOrder)
+    }
+    val showFolders = query.isBlank() && currentFolder == null && scope == Scope.FOLDERS.ordinal
+    val atRoot = query.isBlank() && currentFolder == null
+
+    val selectedVideos = all.filter { it.id in selected }
+    CollapsingHeader(header = { Column {
+        if (selecting) {
+            SelectionBar(
+                count = selected.size,
+                onClose = { selected = emptySet() },
+                onSelectAll = { selected = shown.map { it.id }.toSet() },
+                onFavorite = {
+                    val keys = selectedVideos.map { it.key }
+                    store.setFavorite(keys, favorite = !favorites.containsAll(keys))
+                    selected = emptySet()
+                },
+                onShare = { actions.share(selectedVideos) },
+                onDelete = { confirmDelete = selectedVideos },
+            )
+        } else ScreenHeader(
+            title = currentFolder?.name ?: "Files",
+            icon = AppIcons.Folder,
+            onBack = if (currentFolder != null) ({ onFolder(null) }) else null,
+        )
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SearchField(query, onChange = { query = it })
+            if (Settings.showPathBar.value) Text(
+                "/storage/emulated/0/" + (currentFolder?.path ?: ""),
+                color = Aether.Dim,
+                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Aether.Card)
+                    .border(1.dp, Aether.Border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PillText("${if (showFolders) folders.size else shown.size} items")
+                Spacer(Modifier.weight(1f))
+                Segmented(
+                    options = listOf("Grid", "List", "Big", "Tree"),
+                    selected = listOf(Layout.GRID, Layout.LIST, Layout.BIG, Layout.TREE).indexOf(layout),
+                    onSelect = { store.setLayout(listOf(Layout.GRID, Layout.LIST, Layout.BIG, Layout.TREE)[it]) },
+                )
+                Spacer(Modifier.weight(1f))
+                SortMenu(sort, descending, store::setSort, showHidden, onToggleHidden = { Settings.showHidden.value = !showHidden })
+            }
+            if (atRoot) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Scope.entries.forEach { s ->
+                        ScopeChip(s.label, scope == s.ordinal) { scope = s.ordinal }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    } }) { top, barBottom ->
+        val side = Settings.sideMargin.value.dp
+        val gapX = Settings.gapAcross.value.dp
+        val gapY = if (layout.listLike) 10.dp else Settings.gapDown.value.dp
+        val folderColumns = when (layout) {
+            Layout.LIST, Layout.TREE -> GridCells.Adaptive(400.dp)
+            Layout.GRID -> Settings.folderColumns.value.let { if (it > 0) GridCells.Fixed(it) else GridCells.Adaptive(Settings.tileMinWidth.value.dp) }
+            Layout.BIG -> GridCells.Adaptive((Settings.tileMinWidth.value * 2).dp)
+        }
+        when {
+            atRoot && scope == Scope.NETWORK.ordinal -> NetworkBrowser(servers, top, onPlayLink)
+            videos == null -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }
+            atRoot && query.isBlank() && scope != Scope.FAVORITES.ordinal && layout == Layout.TREE -> TreeList(
+                folders, hidden, videoOrder, top, selected,
+                onOpen = onOpen,
+                onToggleSelect = { v -> selected = if (v.id in selected) selected - v.id else selected + v.id },
+                onHold = { v -> if (selecting) selected = if (v.id in selected) selected - v.id else selected + v.id else sheet = v },
+                onMore = { sheet = it },
+                onOpenFolder = { onFolder(it) },
+                onToggleHidden = { store.toggleHidden(it) },
+            )
+            showFolders -> LazyVerticalGrid(
+                columns = folderColumns,
+                contentPadding = PaddingValues(start = side, end = side, top = top, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(gapX),
+                verticalArrangement = Arrangement.spacedBy(gapY),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(folders, key = { it.id }) { folder ->
+                    FolderItem(
+                        folder, folder.id in hidden, layout,
+                        unwatched = folder.videos.count { it.key !in progress },
+                        onOpen = { onFolder(folder.id) },
+                        onToggleHidden = { store.toggleHidden(folder.id) },
+                    )
+                }
+            }
+            shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) {
+                Text(
+                    when {
+                        query.isNotBlank() -> "No videos match \"$query\""
+                        scope == Scope.FAVORITES.ordinal -> "Tap ⋮ on a video to add it to favorites"
+                        else -> "No videos found"
+                    },
+                    color = Aether.Sub,
+                )
+            }
+            else -> VideoGallery(shown, layout, PaddingValues(start = side, end = side, top = top, bottom = 32.dp), gapX, gapY, barBottom) { video, original ->
+                val isSelected = if (selecting) video.id in selected else null
+                val toggle = { selected = if (video.id in selected) selected - video.id else selected + video.id }
+                val click = { if (selecting) toggle() else onOpen(video) }
+                // Press and hold previews the video; while selecting it adds to the selection.
+                val hold = { if (selecting) toggle() else sheet = video }
+                val location = if (currentFolder == null) video.folderName else null
+                if (layout.listLike) {
+                    VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = hold, onMore = { sheet = video }, location = location)
+                } else {
+                    VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = hold, onMore = { sheet = video }, original = original, location = location)
+                }
+            }
+        }
+    }
+
+    sheet?.let { video ->
+        PreviewSheet(
+            video = video,
+            favorite = video.key in favorites,
+            resumeMs = store.resumePosition(video.key),
+            onToggleFavorite = { store.toggleFavorite(video.key) },
+            onPlay = { sheet = null; onOpen(video) },
+            onRename = { sheet = null; renaming = video },
+            onDelete = { sheet = null; confirmDelete = listOf(video) },
+            onSelect = { sheet = null; selected = selected + video.id },
+            onDismiss = { sheet = null },
+        )
+    }
+    renaming?.let { video ->
+        RenameDialog(video, onDismiss = { renaming = null }) { name ->
+            renaming = null
+            actions.rename(video, name)
+        }
+    }
+    confirmDelete?.let { list ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(if (list.size == 1) "Delete this video?" else "Delete ${list.size} videos?") },
+            text = { Text("They go to the phone's trash, where you can restore them for 30 days.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = null; actions.delete(list) }) { Text("Delete", color = Color(0xFFF87171)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            containerColor = Aether.Card,
+        )
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onFavorite: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel selection", tint = Aether.Text) }
+        Text("$count selected", color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onSelectAll) { Text("All", color = Aether.Indigo) }
+        IconButton(onClick = onFavorite) { Icon(Icons.Filled.Favorite, "Favorite", tint = Aether.Text) }
+        IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share", tint = Aether.Text) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete", tint = Color(0xFFF87171)) }
+    }
+}
+
+@Composable
+private fun RenameDialog(video: Video, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var name by remember { mutableStateOf(video.name.substringBeforeLast('.')) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename") },
+        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text("Rename") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = Aether.Card,
+    )
+}
+
+fun List<Video>.toFolders(): List<Folder> =
+    groupBy { it.folderId }.map { (id, list) -> Folder(id, list.first().folderName, list.first().folderPath, list) }
+
+@Composable
+private fun FolderItem(
+    folder: Folder,
+    hidden: Boolean,
+    layout: Layout,
+    unwatched: Int,
+    onOpen: () -> Unit,
+    onToggleHidden: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        if (layout.listLike) {
+            FolderRow(folder, hidden, unwatched, onClick = onOpen, onMore = { menu = true })
+        } else {
+            FolderTile(folder, hidden, unwatched, onClick = onOpen, onMore = { menu = true })
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Open") }, onClick = { menu = false; onOpen() })
+            DropdownMenuItem(
+                text = { Text(if (hidden) "Show folder" else "Hide folder") },
+                onClick = { menu = false; onToggleHidden() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).clip(shape).background(Aether.Card).border(1.dp, Aether.Border, shape)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Search, null, tint = Aether.Dim, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(12.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = Aether.Text, fontSize = 14.sp),
+            cursorBrush = SolidColor(Aether.Indigo),
+            modifier = Modifier.weight(1f),
+            decorationBox = { field ->
+                if (query.isEmpty()) Text("Search", color = Aether.Dim, fontSize = 14.sp)
+                field()
+            },
+        )
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Close, "Clear search", tint = Aether.Sub) }
+        }
+    }
+}
+
+@Composable
+private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Card).border(1.dp, Aether.Border, RoundedCornerShape(10.dp)).padding(3.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            Text(
+                label,
+                color = if (i == selected) Aether.Text else Aether.Sub,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (i == selected) Aether.Hover else Aether.Card)
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Aether.Text else Aether.Sub,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Aether.Hover else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun SortMenu(
+    sort: SortBy,
+    descending: Boolean,
+    onSort: (SortBy) -> Unit,
+    showHidden: Boolean,
+    onToggleHidden: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val label = { s: SortBy ->
+        when (s) {
+            SortBy.NAME -> "Name"
+            SortBy.DATE -> "Recent"
+            SortBy.SIZE -> "Size"
+            SortBy.LENGTH -> "Length"
+        }
+    }
+    Box {
+        Text(
+            "${label(sort)} ${if (descending) "↓" else "↑"}",
+            color = Aether.Sub,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Pill)
+                .clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SortBy.entries.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(label(s)) },
+                    leadingIcon = { if (s == sort) Icon(Icons.Filled.Check, null) },
+                    onClick = { onSort(s) },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(if (showHidden) "Hide hidden folders" else "Show hidden folders") },
+                onClick = { open = false; onToggleHidden() },
+            )
+        }
+    }
+}
+
+private fun videoComparator(sort: SortBy, descending: Boolean): Comparator<Video> {
+    val base: Comparator<Video> = when (sort) {
+        SortBy.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        SortBy.DATE -> compareBy { it.dateAdded }
+        SortBy.SIZE -> compareBy { it.size }
+        SortBy.LENGTH -> compareBy { it.durationMs }
+    }
+    return if (descending) base.reversed() else base
+}
+
+private fun folderComparator(sort: SortBy, descending: Boolean): Comparator<Folder> {
+    val base: Comparator<Folder> = when (sort) {
+        SortBy.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        SortBy.DATE -> compareBy { it.latest.dateAdded }
+        SortBy.SIZE -> compareBy { it.totalSize }
+        SortBy.LENGTH -> compareBy { it.videos.size }
+    }
+    return if (descending) base.reversed() else base
+}
+
+/** Videos split into sections by the "Group by" setting; date groups come newest first. */
+private fun sections(videos: List<Video>, mode: String): List<Pair<String, List<Video>>> {
+    if (mode == "None") return listOf("" to videos)
+    val format = SimpleDateFormat(if (mode == "Day") "EEE, d MMM yyyy" else "MMMM yyyy", Locale.getDefault())
+    val groups = videos.groupBy { if (mode == "Folder") it.folderName else format.format(Date(it.dateAdded)) }.toList()
+    return if (mode == "Folder") groups else groups.sortedByDescending { (_, v) -> v.maxOf { it.dateAdded } }
+}
+
+/**
+ * The video gallery: uniform grid, or masonry where each tile keeps the video's own shape,
+ * with section headers that stick under the top bar while their videos scroll past.
+ */
+@Composable
+private fun VideoGallery(
+    videos: List<Video>,
+    layout: Layout,
+    padding: PaddingValues,
+    gapX: Dp,
+    gapY: Dp,
+    barBottom: () -> Int,
+    tile: @Composable (Video, Boolean) -> Unit,
+) {
+    val mode = Settings.groupBy.value
+    val groups = remember(videos, mode) { sections(videos, mode) }
+    // Section title for each position in the list, headers included, to know which header to pin.
+    val titleAt = remember(groups) {
+        buildList { groups.forEach { (t, v) -> if (t.isNotEmpty()) add(t); repeat(v.size) { add(t) } } }
+    }
+    val masonry = Settings.galleryStyle.value == "Masonry" && !layout.listLike
+    val fixed = Settings.gridColumns.value
+    val minWidth = when (layout) {
+        Layout.LIST, Layout.TREE -> 400.dp
+        Layout.BIG -> (Settings.tileMinWidth.value * 2).dp
+        Layout.GRID -> Settings.tileMinWidth.value.dp
+    }
+    val useFixed = layout == Layout.GRID && fixed > 0
+    val gridState = rememberLazyGridState()
+    val staggeredState = rememberLazyStaggeredGridState()
+    val first by remember(masonry) {
+        derivedStateOf {
+            if (masonry) staggeredState.firstVisibleItemIndex to staggeredState.firstVisibleItemScrollOffset
+            else gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        if (masonry) {
+            LazyVerticalStaggeredGrid(
+                columns = if (useFixed) StaggeredGridCells.Fixed(fixed) else StaggeredGridCells.Adaptive(minWidth),
+                state = staggeredState,
+                contentPadding = padding,
+                horizontalArrangement = Arrangement.spacedBy(gapX),
+                verticalItemSpacing = gapY,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                groups.forEach { (title, list) ->
+                    if (title.isNotEmpty()) item(key = "h:$title", span = StaggeredGridItemSpan.FullLine) { SectionHeader(title) }
+                    staggeredItems(list, key = { it.id }) { tile(it, true) }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = if (useFixed) GridCells.Fixed(fixed) else GridCells.Adaptive(minWidth),
+                state = gridState,
+                contentPadding = padding,
+                horizontalArrangement = Arrangement.spacedBy(gapX),
+                verticalArrangement = Arrangement.spacedBy(gapY),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                groups.forEach { (title, list) ->
+                    if (title.isNotEmpty()) item(key = "h:$title", span = { GridItemSpan(maxLineSpan) }) { SectionHeader(title) }
+                    items(list, key = { it.id }) { tile(it, false) }
+                }
+            }
+        }
+        val (index, scrolled) = first
+        val pinned = titleAt.getOrNull(index).orEmpty()
+        if (Settings.stickySections.value && pinned.isNotEmpty() && (index > 0 || scrolled > 0)) {
+            SectionHeader(
+                pinned,
+                Modifier.offset { IntOffset(0, barBottom()) }.fillMaxWidth().background(Aether.Oled)
+                    .padding(start = padding.calculateLeftPadding(LayoutDirection.Ltr)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title, color = Aether.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+        modifier = modifier.padding(top = 4.dp, bottom = 12.dp).semantics { heading() },
+    )
+}
