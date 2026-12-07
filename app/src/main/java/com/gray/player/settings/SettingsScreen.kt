@@ -244,10 +244,11 @@ private fun <T> ChoiceRaw(title: String, subtitle: String?, options: List<Pair<T
                 val on = value == selected
                 Text(
                     label,
-                    color = if (on) Aether.Oled else Aether.Sub,
+                    color = if (on) Aether.Text else Aether.Sub,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Aether.Indigo else Aether.Pill)
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Aether.Hover else Aether.Card)
+                        .border(1.dp, if (on) Aether.Indigo else Color.Transparent, RoundedCornerShape(10.dp))
                         .clickable { onSelect(value) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }

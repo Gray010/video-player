@@ -54,6 +54,7 @@ Claude Code only loads skills one folder deep (`.claude/skills/<name>/SKILL.md`)
 - `ui-rive-rigging-components`
 - `ui-cast` (genjutsu: animate one existing UI)
 - `ui-paint` (genjutsu: whole visual look and design system)
+- `ui-unslop` (heydamir/unslop: find and fix AI-looking UI, pass by pass; web-first, applied by hand on Compose)
 - `ui-bunshin` (genjutsu: whole website with a team of agents; web only, not for the app)
 - `ui-genjutsu` folder holds the shared `_jutsu` modules the three above load (no SKILL.md of its own)
 

@@ -80,7 +80,7 @@ fun HomeScreen(
     CollapsingHeader(header = { ScreenHeader("Aether", AppIcons.Logo) }) { top, _ ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 26.dp)) {
         if (all.isEmpty()) {
-            item { Text("No videos on this phone yet.", color = Aether.Sub, modifier = Modifier.padding(18.dp)) }
+            item { Text("No videos on this phone yet", color = Aether.Sub, modifier = Modifier.padding(18.dp)) }
         }
         if (added.isNotEmpty()) {
             item { Section("Recently added", "${added.size} videos") }

@@ -94,11 +94,10 @@ fun AppTheme(content: @Composable () -> Unit) {
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        color = Aether.Dim,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.9.sp,
+        text,
+        color = Aether.Sub,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
         modifier = modifier.semantics { heading() },
     )
 }

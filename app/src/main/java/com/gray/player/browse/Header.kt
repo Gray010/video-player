@@ -52,7 +52,7 @@ import com.gray.player.iconSize
 /** Screen header: the title (with a back arrow inside folders) and an optional storage pill. */
 @Composable
 fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.size(iconSize(32))) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Aether.Text, modifier = Modifier.size(iconSize(24)))

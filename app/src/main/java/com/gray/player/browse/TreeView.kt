@@ -112,9 +112,9 @@ fun TreeList(
                 Text(
                     if (allCollapsed) "Expand all" else "Collapse all",
                     color = Aether.Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Aether.Pill)
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Pill)
                         .combinedClickable(onClick = { collapsed = if (allCollapsed) emptySet() else everything })
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }

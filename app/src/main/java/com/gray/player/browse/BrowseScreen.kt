@@ -171,7 +171,7 @@ fun BrowseScreen(
                 maxLines = 1,
                 overflow = TextOverflow.StartEllipsis,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Aether.Card)
-                    .border(1.dp, Aether.Border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
+                    .border(1.dp, Aether.Border, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PillText("${if (showFolders) folders.size else shown.size} items")
@@ -365,7 +365,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             cursorBrush = SolidColor(Aether.Indigo),
             modifier = Modifier.weight(1f),
             decorationBox = { field ->
-                if (query.isEmpty()) Text("Search videos and folders...", color = Aether.Dim, fontSize = 14.sp)
+                if (query.isEmpty()) Text("Search", color = Aether.Dim, fontSize = 14.sp)
                 field()
             },
         )
@@ -378,7 +378,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 @Composable
 private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(Aether.Card).border(1.dp, Aether.Border, RoundedCornerShape(50)).padding(3.dp),
+        Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Card).border(1.dp, Aether.Border, RoundedCornerShape(10.dp)).padding(3.dp),
     ) {
         options.forEachIndexed { i, label ->
             Text(
@@ -386,7 +386,7 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
                 color = if (i == selected) Aether.Text else Aether.Sub,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50))
+                modifier = Modifier.clip(RoundedCornerShape(10.dp))
                     .background(if (i == selected) Aether.Hover else Aether.Card)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -402,10 +402,10 @@ private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
         color = if (selected) Aether.Text else Aether.Sub,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(50))
+        modifier = Modifier.clip(RoundedCornerShape(10.dp))
             .background(if (selected) Aether.Hover else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
@@ -429,12 +429,11 @@ private fun SortMenu(
     Box {
         Text(
             "${label(sort)} ${if (descending) "↓" else "↑"}",
-            color = Aether.Indigo,
+            color = Aether.Sub,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Aether.Pill)
-                .border(1.dp, Aether.Indigo.copy(alpha = 0.35f), RoundedCornerShape(50))
-                .clickable { open = true }.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Pill)
+                .clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SortBy.entries.forEach { s ->

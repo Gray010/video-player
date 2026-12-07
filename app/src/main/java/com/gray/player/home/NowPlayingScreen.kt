@@ -77,7 +77,7 @@ fun NowPlayingScreen(
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Player", AppIcons.Play)
         if (current == null) {
-            Text("Nothing played yet.", color = Aether.Sub, modifier = Modifier.padding(18.dp))
+            Text("Nothing played yet", color = Aether.Sub, modifier = Modifier.padding(18.dp))
             return@Column
         }
         val ratio = if (current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
