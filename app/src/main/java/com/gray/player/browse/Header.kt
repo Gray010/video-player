@@ -43,11 +43,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.gray.player.Aether
 import com.gray.player.Settings
 import com.gray.player.iconSize
 
-/** Screen header from the design: gradient badge, title, storage pill. */
+/** Screen header: the title (with a back arrow inside folders) and an optional storage pill. */
 @Composable
 fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -55,19 +57,11 @@ fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier
             IconButton(onClick = onBack, modifier = Modifier.size(iconSize(32))) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Aether.Text, modifier = Modifier.size(iconSize(24)))
             }
-        } else {
-            val shape = RoundedCornerShape(10.dp)
-            Box(
-                Modifier.size(iconSize(32)).clip(shape)
-                    .background(Brush.linearGradient(listOf(Aether.Indigo.copy(alpha = 0.24f), Aether.Cyan.copy(alpha = 0.24f))))
-                    .border(1.dp, Aether.Indigo.copy(alpha = 0.42f), shape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, tint = Aether.Indigo, modifier = Modifier.size(iconSize(18))) }
+            Spacer(Modifier.width(8.dp))
         }
-        Spacer(Modifier.width(10.dp))
         Text(
             title, color = Aether.Text, fontSize = Settings.titleSize.value.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (Settings.showStoragePill.value) StoragePill()
     }
@@ -89,9 +83,7 @@ fun StoragePill() {
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(Aether.Cyan))
-        Spacer(Modifier.width(7.dp))
-        Text(text, color = Aether.Sub, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Text(text, color = Aether.Sub, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

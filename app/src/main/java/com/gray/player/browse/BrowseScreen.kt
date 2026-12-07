@@ -2,6 +2,8 @@ package com.gray.player.browse
 
 import com.gray.player.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -164,7 +166,7 @@ fun BrowseScreen(
             SearchField(query, onChange = { query = it })
             if (Settings.showPathBar.value) Text(
                 "/storage/emulated/0/" + (currentFolder?.path ?: ""),
-                color = Aether.Cyan,
+                color = Aether.Dim,
                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 overflow = TextOverflow.StartEllipsis,
@@ -296,7 +298,7 @@ private fun SelectionBar(
     ) {
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel selection", tint = Aether.Text) }
         Text("$count selected", color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        TextButton(onClick = onSelectAll) { Text("All", color = Aether.Cyan) }
+        TextButton(onClick = onSelectAll) { Text("All", color = Aether.Indigo) }
         IconButton(onClick = onFavorite) { Icon(Icons.Filled.Favorite, "Favorite", tint = Aether.Text) }
         IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share", tint = Aether.Text) }
         IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete", tint = Color(0xFFF87171)) }
@@ -381,7 +383,7 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
         options.forEachIndexed { i, label ->
             Text(
                 label,
-                color = if (i == selected) Aether.Cyan else Aether.Sub,
+                color = if (i == selected) Aether.Text else Aether.Sub,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(50))
@@ -397,11 +399,11 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
 private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        color = if (selected) Aether.Oled else Aether.Sub,
+        color = if (selected) Aether.Text else Aether.Sub,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) Aether.Indigo else Aether.Pill)
+            .background(if (selected) Aether.Hover else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
@@ -562,6 +564,6 @@ private fun VideoGallery(
 private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         title, color = Aether.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(top = 4.dp, bottom = 12.dp),
+        modifier = modifier.padding(top = 4.dp, bottom = 12.dp).semantics { heading() },
     )
 }

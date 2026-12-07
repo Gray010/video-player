@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 
 /**
@@ -46,9 +48,9 @@ object Aether {
     val Card: Color get() = if (dark) Color(0xFF202027) else Color(0xFF131318)
     val Pill: Color get() = if (dark) Color(0xFF2A2A33) else Color(0xFF1D1D25)
     val Hover: Color get() = if (dark) Color(0xFF34343E) else Color(0xFF24242E)
-    val Text = Color(0xFFF4F4F6)
+    val Text = Color(0xFFE7E7EA) // a touch off pure white: less glare on OLED black
     val Sub = Color(0xFFA1A1AA)
-    val Dim = Color(0xFF71717A)
+    val Dim = Color(0xFF8B8B94) // 5:1 on black, readable for small meta text
     val Border: Color get() = if (Settings.showBorders.value) Color.White.copy(alpha = 0.09f) else Color.Transparent
     val BorderHi = Color.White.copy(alpha = 0.16f)
 
@@ -97,11 +99,11 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.9.sp,
-        modifier = modifier,
+        modifier = modifier.semantics { heading() },
     )
 }
 
-/** Bordered pill used for counts, storage and small toggles. */
+/** Quiet secondary text for counts. */
 @Composable
 fun PillText(text: String, modifier: Modifier = Modifier, color: Color = Aether.Sub) {
     Text(
@@ -109,11 +111,7 @@ fun PillText(text: String, modifier: Modifier = Modifier, color: Color = Aether.
         color = color,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Aether.Pill)
-            .border(1.dp, Aether.Border, RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier,
     )
 }
 

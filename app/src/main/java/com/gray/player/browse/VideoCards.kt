@@ -75,7 +75,7 @@ fun Thumbnail(
             .aspectRatio(Settings.thumbRatio(video.width, video.height, original))
             .clip(shape)
             .background(if (fit) Color.Black else Aether.Card)
-            .border(if (selected == true) 2.dp else 1.dp, if (selected == true) Aether.Cyan else Aether.Border, shape),
+            .border(if (selected == true) 2.dp else 1.dp, if (selected == true) Aether.Indigo else Aether.Border, shape),
     ) {
         // Fit shows the whole frame; the blurred copy behind fills the bars (blur needs Android 12+, else black).
         if (fit && Settings.thumbBackdrop.value == "Blur") {
@@ -107,8 +107,8 @@ fun Thumbnail(
         if (selected != null) {
             Box(
                 Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(CircleShape)
-                    .background(if (selected) Aether.Cyan else Aether.Oled.copy(alpha = 0.5f))
-                    .border(1.5.dp, if (selected) Aether.Cyan else Color.White, CircleShape),
+                    .background(if (selected) Aether.Indigo else Aether.Oled.copy(alpha = 0.5f))
+                    .border(1.5.dp, if (selected) Aether.Indigo else Color.White, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) Icon(Icons.Filled.Check, "Selected", tint = Aether.Oled, modifier = Modifier.size(15.dp))
@@ -121,8 +121,8 @@ fun videoMeta(video: Video, progress: Progress?, sizeText: String): AnnotatedStr
     val isNew = progress == null && System.currentTimeMillis() - video.dateAdded < Settings.newDays.value * DateUtils.DAY_IN_MILLIS
     when {
         !Settings.showLabels.value -> Unit
-        progress?.watched == true -> withStyle(SpanStyle(color = Aether.Emerald)) { append("Watched • ") }
-        isNew -> withStyle(SpanStyle(color = Aether.Cyan, fontWeight = FontWeight.SemiBold)) { append("New • ") }
+        progress?.watched == true -> append("Watched • ")
+        isNew -> withStyle(SpanStyle(color = Aether.Indigo)) { append("New • ") }
     }
     append(
         listOfNotNull(
@@ -149,12 +149,12 @@ private fun TitleAndMeta(title: String, meta: AnnotatedString, modifier: Modifie
 /** The folder a folder lives in, shown under its name. */
 @Composable
 fun ParentLabel(parent: String) {
-    Text("in $parent", color = Aether.Indigo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text("in $parent", color = Aether.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 internal fun MoreButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(iconSize(30))) {
+    IconButton(onClick = onClick, modifier = Modifier.size(maxOf(iconSize(30), 44.dp))) {
         Icon(Icons.Filled.MoreVert, "More", tint = Aether.Sub, modifier = Modifier.size(iconSize(18)))
     }
 }
@@ -253,7 +253,7 @@ fun FolderIconBox(folder: Folder, size: Dp, iconSize: Dp, radius: Dp = 11.dp) {
 
 fun folderMeta(folder: Folder, sizeText: String, unwatched: Int, hidden: Boolean): AnnotatedString = buildAnnotatedString {
     append("${folder.videos.size} items • $sizeText")
-    if (unwatched > 0) withStyle(SpanStyle(color = Aether.Cyan)) { append(" • $unwatched new") }
+    if (unwatched > 0) append(" • $unwatched new")
     if (hidden) append(" • hidden")
 }
 

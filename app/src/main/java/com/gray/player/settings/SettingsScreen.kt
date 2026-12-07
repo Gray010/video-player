@@ -283,7 +283,7 @@ private fun SliderRow(title: String, valueLabel: String, fraction: Float, onChan
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label(title, null, Modifier.weight(1f))
-            Text(valueLabel, color = Aether.Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(valueLabel, color = Aether.Sub, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
         SeekBar(fraction = fraction, onSeek = onChange, onSeekEnd = {})
     }

@@ -111,8 +111,8 @@ fun TreeList(
             Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.End) {
                 Text(
                     if (allCollapsed) "Expand all" else "Collapse all",
-                    color = Aether.Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Aether.Cyan.copy(alpha = 0.4f), RoundedCornerShape(50))
+                    color = Aether.Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Aether.Pill)
                         .combinedClickable(onClick = { collapsed = if (allCollapsed) emptySet() else everything })
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
@@ -168,7 +168,7 @@ private fun DirRow(
     ) {
         Guides(depth)
         Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Aether.Cyan,
+            Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Aether.Dim,
             modifier = Modifier.size(iconSize(20)).rotate(if (open) 90f else 0f),
         )
         Spacer(Modifier.width(6.dp))
@@ -204,7 +204,7 @@ private fun FileRow(video: Video, depth: Int, selected: Boolean, onClick: () -> 
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape)
-            .background(if (selected) Aether.Cyan.copy(alpha = 0.12f) else Aether.Oled)
+            .background(if (selected) Aether.Indigo.copy(alpha = 0.12f) else Aether.Oled)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -213,7 +213,7 @@ private fun FileRow(video: Video, depth: Int, selected: Boolean, onClick: () -> 
         AsyncImage(
             model = Thumb(video.uri), contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.padding(vertical = 5.dp).size(iconSize(40)).clip(RoundedCornerShape(9.dp))
-                .background(Aether.Card).border(if (selected) 2.dp else 1.dp, if (selected) Aether.Cyan else Aether.Border, RoundedCornerShape(9.dp)),
+                .background(Aether.Card).border(if (selected) 2.dp else 1.dp, if (selected) Aether.Indigo else Aether.Border, RoundedCornerShape(9.dp)),
         )
         Spacer(Modifier.width(12.dp))
         Text(

@@ -151,14 +151,14 @@ fun WebScreen(
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Aether.Cyan))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Aether.Dim))
                 Spacer(Modifier.width(7.dp))
                 Text("Spatial Web", color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.weight(1f))
             Text(
                 "Re-center",
-                color = Aether.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = Aether.Sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Aether.Pill)
                     .border(1.dp, Aether.Border, RoundedCornerShape(50))
                     .clickable { scale = 1f; pan = Offset.Zero }.padding(horizontal = 12.dp, vertical = 7.dp),

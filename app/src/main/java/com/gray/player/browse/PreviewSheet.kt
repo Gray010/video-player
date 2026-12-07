@@ -152,7 +152,7 @@ fun PreviewSheet(
                 Button(
                     onClick = onPlay,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = Aether.Cyan, contentColor = Aether.Oled),
+                    colors = ButtonDefaults.buttonColors(containerColor = Aether.Indigo, contentColor = Aether.Oled),
                 ) {
                     Icon(Icons.Filled.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))

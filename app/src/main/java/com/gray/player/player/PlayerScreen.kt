@@ -270,7 +270,7 @@ fun PlayerScreen(
                 Box(Modifier.fillMaxSize().then(if (inline) Modifier else Modifier.safeDrawingPadding())) {
                     if (locked) {
                         GlassButton(size = 56, onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
-                            Icon(AppIcons.Lock, "Unlock", tint = Aether.Cyan, modifier = Modifier.size(iconDp(24)))
+                            Icon(AppIcons.Lock, "Unlock", tint = Color.White, modifier = Modifier.size(iconDp(24)))
                         }
                     } else {
                         Row(
@@ -315,11 +315,11 @@ fun PlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                GlassButton(size = 48, tint = Aether.Cyan, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                                GlassButton(size = 48, tint = Color.White, onClick = { if (state.playing) engine.pause() else engine.play() }) {
                                     Icon(
                                         if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
                                         if (state.playing) "Pause" else "Play",
-                                        tint = Color.White, modifier = Modifier.size(iconDp(26)),
+                                        tint = Color.Black, modifier = Modifier.size(iconDp(26)),
                                     )
                                 }
                                 GlassButton(size = 42, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
@@ -360,7 +360,7 @@ fun PlayerScreen(
 
 private fun iconDp(base: Int) = com.gray.player.iconSize(base)
 
-/** Frosted-glass circle: a translucent white wash with a bright rim, readable over any frame. */
+/** Smoked-glass circle: a flat translucent fill with a hairline rim, readable over any frame. */
 @Composable
 private fun GlassButton(
     size: Int,
@@ -370,13 +370,12 @@ private fun GlassButton(
     content: @Composable () -> Unit,
 ) {
     val g = Settings.glassStrength.value
-    val wash = tint ?: Color.White
     Box(
         modifier
             .size((size * Settings.controlScale.value).dp)
             .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(wash.copy(alpha = g + 0.12f), wash.copy(alpha = g * 0.4f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), CircleShape)
+            .background(if (tint != null) tint.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.25f + g))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -393,8 +392,8 @@ private fun GlassPill(label: String, onClick: () -> Unit) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = g + 0.12f), Color.White.copy(alpha = g * 0.4f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), shape)
+            .background(Color.Black.copy(alpha = 0.25f + g))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = (9 * Settings.controlScale.value).dp),
     )
