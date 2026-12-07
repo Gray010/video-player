@@ -32,7 +32,7 @@ jobs:
           path: aether-*.apk
       # A rolling "latest" pre-release, so the newest APK is always one tap away on the phone.
       - name: Publish latest build
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
