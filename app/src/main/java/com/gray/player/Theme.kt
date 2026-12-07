@@ -84,7 +84,7 @@ fun AppTheme(content: @Composable () -> Unit) {
         ),
     ) {
         val density = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * Settings.textScale.value)) {
+        CompositionLocalProvider(LocalDensity provides Density(density.density * Settings.uiScale.value, density.fontScale * Settings.textScale.value)) {
             Surface(color = Aether.Oled, content = content)
         }
     }

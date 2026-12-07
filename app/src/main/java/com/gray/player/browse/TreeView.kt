@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.gray.player.Aether
+import com.gray.player.Settings
 import com.gray.player.iconSize
 import com.gray.player.data.Folder
 import com.gray.player.data.Video
@@ -96,14 +97,16 @@ fun TreeList(
     selected: Set<Long>,
     onOpen: (Video) -> Unit,
     onToggleSelect: (Video) -> Unit,
+    onHold: (Video) -> Unit,
     onMore: (Video) -> Unit,
     onOpenFolder: (String) -> Unit,
     onToggleHidden: (String) -> Unit,
 ) {
     val tree = remember(folders) { buildTree(folders) }
-    var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val rows = remember(tree, collapsed, order) { flatten(tree, collapsed, order) }
     val everything = remember(tree) { tree.flatMap { it.allPaths }.toSet() }
+    val startExpanded = Settings.treeExpanded.value
+    var collapsed by rememberSaveable(startExpanded) { mutableStateOf(if (startExpanded) setOf() else everything) }
+    val rows = remember(tree, collapsed, order) { flatten(tree, collapsed, order) }
     val allCollapsed = collapsed.containsAll(everything)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = top, bottom = 24.dp)) {
@@ -111,7 +114,7 @@ fun TreeList(
             Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.End) {
                 Text(
                     if (allCollapsed) "Expand all" else "Collapse all",
-                    color = Aether.Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = Aether.Sub, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Pill)
                         .combinedClickable(onClick = { collapsed = if (allCollapsed) emptySet() else everything })
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -129,7 +132,7 @@ fun TreeList(
                 is TreeRow.File -> FileRow(
                     row.video, row.depth, selected = row.video.id in selected,
                     onClick = { if (selected.isNotEmpty()) onToggleSelect(row.video) else onOpen(row.video) },
-                    onLongClick = { onToggleSelect(row.video) },
+                    onLongClick = { onHold(row.video) },
                     onMore = { onMore(row.video) },
                 )
             }

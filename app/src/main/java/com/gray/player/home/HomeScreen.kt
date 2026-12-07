@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,32 +96,35 @@ fun HomeScreen(
                             Thumbnail(video, progress[video.key], Modifier.fillMaxWidth())
                             Spacer(Modifier.height(8.dp))
                             Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(Formatter.formatShortFileSize(context, video.size), color = Aether.Dim, fontSize = 12.sp)
+                            Text("${Formatter.formatShortFileSize(context, video.size)} · in ${video.folderName}", color = Aether.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             }
         }
         if (spaces.isNotEmpty()) {
-            item { Section("Spaces", "${spaces.size} directories", onHint = onAllFolders) }
+            item { Section("Spaces", "All ${spaces.size} folders", onHint = onAllFolders) }
             spaces.take(6).chunked(2).forEach { pair ->
                 item(key = "space-${pair.first().id}") {
                     Row(
-                        Modifier.padding(horizontal = 18.dp).padding(bottom = 11.dp),
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         pair.forEach { folder ->
+                            // Compact and light: a tinted folder glyph and two lines, no box inside a box.
                             Row(
-                                Modifier.weight(1f).clip(CardShape).background(Aether.Card).border(1.dp, Aether.Border, CardShape)
-                                    .clickable { onFolder(folder.id) }.padding(14.dp),
+                                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Aether.Card)
+                                    .clickable { onFolder(folder.id) }.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                FolderIconBox(folder, iconSize(38), iconSize(20), radius = 9.dp)
-                                Spacer(Modifier.width(12.dp))
+                                Icon(AppIcons.Folder, null, tint = Aether.folderColor(folder.name), modifier = Modifier.size(iconSize(22)))
+                                Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(folder.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    ParentLabel(folder.parent)
-                                    Text("${folder.videos.size} items", color = Aether.Dim, fontSize = 12.sp)
+                                    Text(
+                                        "${videoCount(folder.videos.size)} · in ${folder.parent}", color = Aether.Dim, fontSize = 12.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -142,7 +147,7 @@ fun HomeScreen(
                     Column(Modifier.weight(1f)) {
                         Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (p != null) {
-                            Text("${formatDuration(p.durationMs - p.positionMs)} left", color = Aether.Dim, fontSize = 12.sp)
+                            Text("${formatDuration(p.durationMs - p.positionMs)} left · in ${video.folderName}", color = Aether.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(7.dp))
                             Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Aether.Hover)) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(p.fraction).background(Aether.Indigo))
@@ -171,3 +176,5 @@ private fun Section(label: String, hint: String, onHint: (() -> Unit)? = null) {
         )
     }
 }
+
+private fun videoCount(n: Int) = if (n == 1) "1 video" else "$n videos"

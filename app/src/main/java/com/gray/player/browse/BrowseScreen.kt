@@ -212,10 +212,11 @@ fun BrowseScreen(
         when {
             atRoot && scope == Scope.NETWORK.ordinal -> NetworkBrowser(servers, top, onPlayLink)
             videos == null -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }
-            showFolders && layout == Layout.TREE -> TreeList(
+            atRoot && query.isBlank() && scope != Scope.FAVORITES.ordinal && layout == Layout.TREE -> TreeList(
                 folders, hidden, videoOrder, top, selected,
                 onOpen = onOpen,
                 onToggleSelect = { v -> selected = if (v.id in selected) selected - v.id else selected + v.id },
+                onHold = { v -> if (selecting) selected = if (v.id in selected) selected - v.id else selected + v.id else sheet = v },
                 onMore = { sheet = it },
                 onOpenFolder = { onFolder(it) },
                 onToggleHidden = { store.toggleHidden(it) },
@@ -250,10 +251,13 @@ fun BrowseScreen(
                 val isSelected = if (selecting) video.id in selected else null
                 val toggle = { selected = if (video.id in selected) selected - video.id else selected + video.id }
                 val click = { if (selecting) toggle() else onOpen(video) }
+                // Press and hold previews the video; while selecting it adds to the selection.
+                val hold = { if (selecting) toggle() else sheet = video }
+                val location = if (currentFolder == null) video.folderName else null
                 if (layout.listLike) {
-                    VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video })
+                    VideoRow(video, progress[video.key], isSelected, onClick = click, onLongClick = hold, onMore = { sheet = video }, location = location)
                 } else {
-                    VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = toggle, onMore = { sheet = video }, original = original)
+                    VideoTile(video, progress[video.key], isSelected, onClick = click, onLongClick = hold, onMore = { sheet = video }, original = original, location = location)
                 }
             }
         }
@@ -268,6 +272,7 @@ fun BrowseScreen(
             onPlay = { sheet = null; onOpen(video) },
             onRename = { sheet = null; renaming = video },
             onDelete = { sheet = null; confirmDelete = listOf(video) },
+            onSelect = { sheet = null; selected = selected + video.id },
             onDismiss = { sheet = null },
         )
     }
@@ -305,7 +310,7 @@ private fun SelectionBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel selection", tint = Aether.Text) }
-        Text("$count selected", color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("$count selected", color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         TextButton(onClick = onSelectAll) { Text("All", color = Aether.Indigo) }
         IconButton(onClick = onFavorite) { Icon(Icons.Filled.Favorite, "Favorite", tint = Aether.Text) }
         IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share", tint = Aether.Text) }
@@ -393,7 +398,7 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
                 label,
                 color = if (i == selected) Aether.Text else Aether.Sub,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp))
                     .background(if (i == selected) Aether.Hover else Aether.Card)
                     .clickable { onSelect(i) }
@@ -409,7 +414,7 @@ private fun ScopeChip(label: String, selected: Boolean, onClick: () -> Unit) {
         label,
         color = if (selected) Aether.Text else Aether.Sub,
         fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(10.dp))
             .background(if (selected) Aether.Hover else Color.Transparent)
             .clickable(onClick = onClick)
@@ -439,7 +444,7 @@ private fun SortMenu(
             "${label(sort)} ${if (descending) "↓" else "↑"}",
             color = Aether.Sub,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Aether.Pill)
                 .clickable { open = true }.padding(horizontal = 12.dp, vertical = 8.dp),
         )
@@ -570,7 +575,7 @@ private fun VideoGallery(
 @Composable
 private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
-        title, color = Aether.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        title, color = Aether.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium,
         modifier = modifier.padding(top = 4.dp, bottom = 12.dp).semantics { heading() },
     )
 }

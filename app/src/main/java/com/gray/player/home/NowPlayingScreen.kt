@@ -119,7 +119,7 @@ fun NowPlayingScreen(
         }
         if (current == null) {
             Text(
-                controller.title, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                controller.title, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             )
             if (loaded?.startsWith("http://127.0.0.1") == false) Text(loaded, color = Aether.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
@@ -133,7 +133,7 @@ fun NowPlayingScreen(
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Text(current.name, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(current.name, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         listOfNotNull(

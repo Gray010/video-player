@@ -26,7 +26,8 @@ class ThumbFetcher(private val data: Thumb, private val options: Options) : Fetc
         val w = options.size.width.pxOrElse { 512 }.coerceIn(96, 1280)
         val h = options.size.height.pxOrElse { w * 9 / 16 }.coerceIn(54, 1280)
         val percent = Settings.thumbFrame.value
-        val bitmap = if (percent > 0) frameAt(percent, w, h) else options.context.contentResolver.loadThumbnail(data.uri, Size(w, h), null)
+        // Files outside MediaStore (hidden folders) have no system thumbnail.
+        val bitmap = if (percent > 0 || data.uri.scheme == "file") frameAt(percent.coerceAtLeast(10), w, h) else options.context.contentResolver.loadThumbnail(data.uri, Size(w, h), null)
         return ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
     }
 

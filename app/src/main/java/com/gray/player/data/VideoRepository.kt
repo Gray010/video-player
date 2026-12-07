@@ -1,5 +1,11 @@
 package com.gray.player.data
 
+import android.net.Uri
+import android.os.Environment
+import com.gray.player.Settings
+import com.gray.player.network.SmbBridge
+import java.io.File
+
 import android.content.ContentUris
 import android.content.Context
 import android.database.ContentObserver
@@ -43,8 +49,43 @@ class VideoRepository(private val context: Context) {
         pending?.cancel()
         pending = scope.launch {
             delay(debounceMs)
-            _videos.value = runCatching { query() }.getOrElse { emptyList() }
+            _videos.value = runCatching { query() }.getOrElse { emptyList() } + runCatching { scanHidden() }.getOrElse { emptyList() }
         }
+    }
+
+    /** Videos in dot folders and folders with .nomedia, which MediaStore never indexes. */
+    private fun scanHidden(): List<Video> {
+        if (!Settings.scanHidden.value || !Environment.isExternalStorageManager()) return emptyList()
+        val root = Environment.getExternalStorageDirectory()
+        val out = ArrayList<Video>()
+        fun walk(dir: File, hidden: Boolean, depth: Int) {
+            val files = dir.listFiles() ?: return
+            val here = hidden || dir.name.startsWith(".") || files.any { it.name == ".nomedia" }
+            for (f in files) {
+                when {
+                    f.isDirectory -> if (depth < 12 && !(dir == root && f.name == "Android")) walk(f, here, depth + 1)
+                    here && SmbBridge.isVideo(f.name) -> {
+                        val parent = f.parentFile ?: root
+                        val rel = parent.path.removePrefix(root.path).trim('/')
+                        out += Video(
+                            id = -(f.path.hashCode().toLong() and 0x7fffffff) - 1,
+                            uri = Uri.fromFile(f),
+                            name = f.name,
+                            folderId = "file:${parent.path}",
+                            folderName = parent.name.ifEmpty { "Internal storage" },
+                            folderPath = if (rel.isEmpty()) "" else "$rel/",
+                            durationMs = 0,
+                            size = f.length(),
+                            width = 0,
+                            height = 0,
+                            dateAdded = f.lastModified(),
+                        )
+                    }
+                }
+            }
+        }
+        walk(root, false, 0)
+        return out
     }
 
     private fun query(): List<Video> {

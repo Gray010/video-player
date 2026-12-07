@@ -57,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.TextButton
@@ -274,6 +276,7 @@ fun PlayerScreen(
         notice?.let { Pill(it, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 56.dp)) }
 
         AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalCompact provides inline) {
             Box(Modifier.fillMaxSize()) {
                 // Soft scrims top and bottom keep the picture visible instead of dimming all of it.
                 Box(
@@ -302,7 +305,7 @@ fun PlayerScreen(
                             }
                             Text(
                                 controller.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                                fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
                             )
                             EngineMenu(engine, controller)
                         }
@@ -327,10 +330,12 @@ fun PlayerScreen(
                                 )
                                 Text(formatDuration(state.durationMs), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
+                            // Full screen stays pinned on the right; the rest scrolls if the screen is narrow.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (inline) 6.dp else 8.dp),
                             ) {
                                 GlassButton(size = 48, tint = Color.White, onClick = { if (state.playing) engine.pause() else engine.play() }) {
                                     Icon(
@@ -358,7 +363,9 @@ fun PlayerScreen(
                                 GlassButton(size = 42, onClick = { locked = true; controls = true }) {
                                     Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(iconDp(19)))
                                 }
+                            }
                                 if (onFullscreen != null) {
+                                    Spacer(Modifier.width(8.dp))
                                     GlassButton(size = 42, onClick = onFullscreen) {
                                         Icon(
                                             if (inline) AppIcons.Fullscreen else AppIcons.FullscreenExit,
@@ -373,10 +380,15 @@ fun PlayerScreen(
                 }
             }
         }
+            }
     }
 }
 
-private fun iconDp(base: Int) = com.gray.player.iconSize(base)
+@Composable
+private fun iconDp(base: Int) = com.gray.player.iconSize(base) * (if (LocalCompact.current) 0.8f else 1f)
+
+/** The Player tab's embedded player uses smaller controls than full screen. */
+private val LocalCompact = staticCompositionLocalOf { false }
 
 /** Smoked-glass circle: a flat translucent fill with a hairline rim, readable over any frame. */
 @Composable
@@ -390,7 +402,7 @@ private fun GlassButton(
     val g = Settings.glassStrength.value
     Box(
         modifier
-            .size((size * Settings.controlScale.value).dp)
+            .size((size * Settings.controlScale.value * (if (LocalCompact.current) 0.78f else 1f)).dp)
             .clip(CircleShape)
             .background(if (tint != null) tint.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.25f + g))
             .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
@@ -449,13 +461,13 @@ private fun GlassPill(label: String, onClick: () -> Unit) {
         label,
         color = Color.White,
         fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         modifier = Modifier
             .clip(shape)
             .background(Color.Black.copy(alpha = 0.25f + g))
             .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = (9 * Settings.controlScale.value).dp),
+            .padding(horizontal = if (LocalCompact.current) 10.dp else 14.dp, vertical = (9 * Settings.controlScale.value * (if (LocalCompact.current) 0.7f else 1f)).dp),
     )
 }
 
@@ -503,7 +515,7 @@ private fun Pill(text: String, modifier: Modifier = Modifier, big: Boolean = fal
         text,
         color = Color.White,
         fontSize = if (big) 20.sp else 14.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(Color.Black.copy(alpha = 0.6f))

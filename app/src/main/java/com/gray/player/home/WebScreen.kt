@@ -138,7 +138,7 @@ fun WebScreen(
                     TextStyle(
                         color = if (n.video != null) Aether.Sub else Aether.Text,
                         fontSize = if (n.video != null) 10.sp else 11.sp,
-                        fontWeight = if (n.video != null) FontWeight.Normal else FontWeight.SemiBold,
+                        fontWeight = if (n.video != null) FontWeight.Normal else FontWeight.Medium,
                     ),
                 )
                 drawText(text, topLeft = Offset(c.x - text.size.width / 2f, c.y + r + 4.dp.toPx()))
@@ -153,12 +153,12 @@ fun WebScreen(
             ) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Aether.Dim))
                 Spacer(Modifier.width(7.dp))
-                Text("Spatial Web", color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Spatial Web", color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.weight(1f))
             Text(
                 "Re-center",
-                color = Aether.Sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = Aether.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Aether.Pill)
                     .border(1.dp, Aether.Border, RoundedCornerShape(50))
                     .clickable { scale = 1f; pan = Offset.Zero }.padding(horizontal = 12.dp, vertical = 7.dp),

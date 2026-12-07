@@ -99,7 +99,7 @@ fun Thumbnail(
         }
         if (Settings.lengthBadge.value && video.durationMs > 0) {
             Text(
-                formatDuration(video.durationMs), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                formatDuration(video.durationMs), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(5.dp))
                     .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
@@ -169,6 +169,7 @@ fun VideoTile(
     onLongClick: () -> Unit,
     onMore: () -> Unit,
     original: Boolean = false,
+    location: String? = null,
 ) {
     val context = LocalContext.current
     val cards = Settings.galleryStyle.value == "Cards"
@@ -203,9 +204,12 @@ fun VideoTile(
                     videoMeta(video, progress, Formatter.formatShortFileSize(context, video.size)),
                     Modifier.weight(1f),
                     maxLines = Settings.titleLines.value,
+                    label = location,
                 )
                 MoreButton(onMore)
             }
+        } else if (location != null) {
+            Box(Modifier.padding(start = if (cards) 10.dp else 2.dp, top = 6.dp, bottom = if (cards) 8.dp else 0.dp)) { ParentLabel(location) }
         }
     }
 }
@@ -219,6 +223,7 @@ fun VideoRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMore: () -> Unit,
+    location: String? = null,
 ) {
     val context = LocalContext.current
     Row(
@@ -234,6 +239,7 @@ fun VideoRow(
             videoMeta(video, progress, Formatter.formatShortFileSize(context, video.size)),
             Modifier.weight(1f),
             maxLines = 2,
+            label = location,
         )
         MoreButton(onMore)
     }
@@ -252,7 +258,7 @@ fun FolderIconBox(folder: Folder, size: Dp, iconSize: Dp, radius: Dp = 11.dp) {
 }
 
 fun folderMeta(folder: Folder, sizeText: String, unwatched: Int, hidden: Boolean): AnnotatedString = buildAnnotatedString {
-    append("${folder.videos.size} items • $sizeText")
+    append("${folder.videos.size} ${if (folder.videos.size == 1) "video" else "videos"} • $sizeText")
     if (unwatched > 0) append(" • $unwatched new")
     if (hidden) append(" • hidden")
 }

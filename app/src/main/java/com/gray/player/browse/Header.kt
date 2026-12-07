@@ -67,7 +67,7 @@ fun ScreenHeader(
             Spacer(Modifier.width(8.dp))
         }
         Text(
-            title, color = Aether.Text, fontSize = Settings.titleSize.value.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp,
+            title, color = Aether.Text, fontSize = Settings.titleSize.value.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
         )
         actions()

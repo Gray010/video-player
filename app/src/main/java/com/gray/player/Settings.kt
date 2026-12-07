@@ -121,6 +121,11 @@ object Settings {
     val seekThickness = Setting("seek_thickness", 3)
     val controlScale = Setting("control_scale", 1f)
     val textScale = Setting("text_scale", 1f)
+    /** Display size: scales everything (like the phone's DPI) inside Aether only. */
+    val uiScale = Setting("ui_scale", 0.9f)
+    val treeExpanded = Setting("tree_expanded", true)
+    /** Also list videos in hidden (dot) and .nomedia folders; needs "All files access". */
+    val scanHidden = Setting("scan_hidden", false)
     val iconScale = Setting("icon_scale", 1.35f)
     val titleSize = Setting("title_size", 26)
     val showBorders = Setting("show_borders", false)

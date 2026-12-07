@@ -126,7 +126,9 @@ fun SettingsScreen(store: Store) {
         item { IntSlider("\"New\" for", Settings.newDays, 1..30) { "$it days" } }
         item { Toggle("Show resume bars", null, Settings.showResumeBar) }
         item { Toggle("Dim watched videos", null, Settings.dimWatched) }
-        item { Toggle("Show hidden folders", null, Settings.showHidden) }
+        item { Toggle("Show folders I hid", null, Settings.showHidden) }
+        item { HiddenScanToggle() }
+        item { Toggle("Tree opens fully expanded", null, Settings.treeExpanded) }
         item { Toggle("Play preview automatically", "In the ⋮ preview sheet, muted", Settings.previewAutoplay) }
 
         item { Section("Gallery") }
@@ -179,6 +181,7 @@ fun SettingsScreen(store: Store) {
         item { FloatSlider("Player button size", Settings.controlScale, 0.8f..1.4f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Icon size", Settings.iconScale, 0.9f..1.6f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Player glass strength", Settings.glassStrength, 0.05f..0.4f, step = 0.01f) { "${(it * 100).roundToInt()}%" } }
+        item { FloatSlider("Display size", Settings.uiScale, 0.7f..1.2f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Text size", Settings.textScale, 0.85f..1.25f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
 
         item { Section("Reset") }
@@ -318,4 +321,33 @@ private fun Action(title: String, subtitle: String, color: Color = Aether.Text, 
         Text(title, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text(subtitle, color = Aether.Dim, fontSize = 12.sp)
     }
+}
+
+/** Hidden (dot) and .nomedia folders aren't in Android's media index, so they need a file scan and All files access. */
+@Composable
+private fun HiddenScanToggle() {
+    val context = LocalContext.current
+    val app = context.applicationContext as com.gray.player.App
+    Row(
+        Modifier.fillMaxWidth().clickable { toggleHiddenScan(context, app) }.padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Label("Include hidden and .nomedia folders", "Needs All files access; scans the phone's storage", Modifier.weight(1f))
+        Switch(
+            checked = Settings.scanHidden.value,
+            onCheckedChange = { toggleHiddenScan(context, app) },
+            colors = SwitchDefaults.colors(checkedTrackColor = Aether.Indigo, checkedThumbColor = Aether.Oled),
+        )
+    }
+}
+
+private fun toggleHiddenScan(context: android.content.Context, app: com.gray.player.App) {
+    Settings.scanHidden.value = !Settings.scanHidden.value
+    if (Settings.scanHidden.value && !android.os.Environment.isExternalStorageManager()) {
+        context.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                .setData(android.net.Uri.parse("package:${context.packageName}")),
+        )
+    }
+    app.repository.refresh()
 }
