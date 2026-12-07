@@ -61,18 +61,6 @@ class MpvEngine(
         setOptionString("slang", Locale.getDefault().language)
         setOptionString("sub-scale", String.format(Locale.US, "%.2f", Settings.subtitleScale.value))
         init()
-        addObserver(this@MpvEngine)
-        observeProperty("time-pos", MpvFormat.MPV_FORMAT_DOUBLE)
-        observeProperty("duration", MpvFormat.MPV_FORMAT_DOUBLE)
-        observeProperty("pause", MpvFormat.MPV_FORMAT_FLAG)
-        observeProperty("paused-for-cache", MpvFormat.MPV_FORMAT_FLAG)
-        observeProperty("eof-reached", MpvFormat.MPV_FORMAT_FLAG)
-        observeProperty("video-params/w", MpvFormat.MPV_FORMAT_INT64)
-        observeProperty("video-params/h", MpvFormat.MPV_FORMAT_INT64)
-        observeProperty("frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
-        observeProperty("decoder-frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
-        observeProperty("track-list", MpvFormat.MPV_FORMAT_NONE)
-        observeProperty("sid", MpvFormat.MPV_FORMAT_STRING)
     }
 
     override val positionMs: Long get() = position
@@ -113,6 +101,22 @@ class MpvEngine(
         "content" -> context.contentResolver.openFileDescriptor(uri, "r")?.let { "fd://${it.detachFd()}" } ?: uri.toString()
         "file" -> uri.path ?: uri.toString()
         else -> uri.toString()
+    }
+
+    // Observe only once every field exists: mpv calls back on its own thread straight away.
+    init {
+        mpv.addObserver(this)
+        mpv.observeProperty("time-pos", MpvFormat.MPV_FORMAT_DOUBLE)
+        mpv.observeProperty("duration", MpvFormat.MPV_FORMAT_DOUBLE)
+        mpv.observeProperty("pause", MpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("paused-for-cache", MpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("eof-reached", MpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("video-params/w", MpvFormat.MPV_FORMAT_INT64)
+        mpv.observeProperty("video-params/h", MpvFormat.MPV_FORMAT_INT64)
+        mpv.observeProperty("frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
+        mpv.observeProperty("decoder-frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
+        mpv.observeProperty("track-list", MpvFormat.MPV_FORMAT_NONE)
+        mpv.observeProperty("sid", MpvFormat.MPV_FORMAT_STRING)
     }
 
     override fun play() = mpv.setPropertyBoolean("pause", false)

@@ -40,6 +40,9 @@ class Media3Engine(
     override val state: StateFlow<EngineState> = _state.asStateFlow()
 
     private val meter = StutterMeter()
+
+    // Declared before init: init builds the media item from it.
+    private val external = mutableListOf<MediaItem.SubtitleConfiguration>()
     private val player: ExoPlayer = ExoPlayer.Builder(context, renderers(context, decoder, avoid + AutoPicker.knownBadDecoders))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -124,8 +127,6 @@ class Media3Engine(
 
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
     override fun release() = player.release()
-
-    private val external = mutableListOf<MediaItem.SubtitleConfiguration>()
 
     private fun item() = MediaItem.Builder().setUri(uri).setSubtitleConfigurations(external).build()
 
