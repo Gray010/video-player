@@ -303,7 +303,8 @@ fun PlayerScreen(
                                 }
                                 Spacer(Modifier.width(10.dp))
                             }
-                            Text(
+                            // The Player tab prints the title under the video, so the small view keeps only the engine chip.
+                            if (inline) Spacer(Modifier.weight(1f)) else Text(
                                 controller.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
                             )
@@ -327,21 +328,32 @@ fun PlayerScreen(
                                         scrubbing = false
                                     },
                                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                    color = Color.White,
                                 )
                                 Text(formatDuration(state.durationMs), color = Aether.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                if (onFullscreen != null) {
+                                    Spacer(Modifier.width(10.dp))
+                                    GlassButton(size = 36, onClick = onFullscreen) {
+                                        Icon(
+                                            if (inline) AppIcons.Fullscreen else AppIcons.FullscreenExit,
+                                            if (inline) "Full screen" else "Exit full screen",
+                                            tint = Color.White, modifier = Modifier.size(iconDp(21)),
+                                        )
+                                    }
+                                }
                             }
-                            // Full screen stays pinned on the right; the rest scrolls if the screen is narrow.
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Centred; scrolls sideways only if the screen is too narrow for every control.
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Row(
-                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                Modifier.horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(if (inline) 6.dp else 8.dp),
                             ) {
-                                GlassButton(size = 48, tint = Color.White, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                                GlassButton(size = 52, onClick = { if (state.playing) engine.pause() else engine.play() }) {
                                     Icon(
                                         if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
                                         if (state.playing) "Pause" else "Play",
-                                        tint = Color.Black, modifier = Modifier.size(iconDp(26)),
+                                        tint = Color.White, modifier = Modifier.size(iconDp(26)),
                                     )
                                 }
                                 GlassButton(size = 42, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
@@ -364,16 +376,6 @@ fun PlayerScreen(
                                     Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(iconDp(19)))
                                 }
                             }
-                                if (onFullscreen != null) {
-                                    Spacer(Modifier.width(8.dp))
-                                    GlassButton(size = 42, onClick = onFullscreen) {
-                                        Icon(
-                                            if (inline) AppIcons.Fullscreen else AppIcons.FullscreenExit,
-                                            if (inline) "Full screen" else "Exit full screen",
-                                            tint = Color.White, modifier = Modifier.size(iconDp(21)),
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
@@ -390,7 +392,17 @@ private fun iconDp(base: Int) = com.gray.player.iconSize(base) * (if (LocalCompa
 /** The Player tab's embedded player uses smaller controls than full screen. */
 private val LocalCompact = staticCompositionLocalOf { false }
 
-/** Smoked-glass circle: a flat translucent fill with a hairline rim, readable over any frame. */
+/**
+ * Neutral frosted glass: a dark base keeps white icons readable on bright frames, a white wash
+ * and a light rim make it read as glass. No accent colour on controls.
+ */
+private fun Modifier.glass(strength: Float, shape: androidx.compose.ui.graphics.Shape) = this
+    .clip(shape)
+    .background(Color.Black.copy(alpha = 0.22f))
+    .background(Color.White.copy(alpha = strength * 0.8f))
+    .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+
+/** A round glass control. */
 @Composable
 private fun GlassButton(
     size: Int,
@@ -404,8 +416,7 @@ private fun GlassButton(
         modifier
             .size((size * Settings.controlScale.value * (if (LocalCompact.current) 0.78f else 1f)).dp)
             .clip(CircleShape)
-            .background(if (tint != null) tint.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.25f + g))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            .glass(g, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -464,8 +475,7 @@ private fun GlassPill(label: String, onClick: () -> Unit) {
         fontWeight = FontWeight.Medium,
         modifier = Modifier
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.25f + g))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+            .glass(g, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = if (LocalCompact.current) 10.dp else 14.dp, vertical = (9 * Settings.controlScale.value * (if (LocalCompact.current) 0.7f else 1f)).dp),
     )

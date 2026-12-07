@@ -103,7 +103,7 @@ object Settings {
     val folderColumns = Setting("folder_columns", 2)
     val folderAspect = Setting("folder_aspect", "3:2")
     val showParent = Setting("show_parent", true)
-    val thumbAspect = Setting("thumb_aspect", "16:10")
+    val thumbAspect = Setting("thumb_aspect", "Original")
     val thumbFit = Setting("thumb_fit", "Fit")
     val thumbBackdrop = Setting("thumb_backdrop", "Blur")
     val thumbFrame = Setting("thumb_frame", 0)

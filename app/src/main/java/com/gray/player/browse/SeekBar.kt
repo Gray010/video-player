@@ -27,8 +27,8 @@ fun SeekBar(
     onSeek: (Float) -> Unit,
     onSeekEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val color = MaterialTheme.colorScheme.primary
     val seek by rememberUpdatedState(onSeek)
     val end by rememberUpdatedState(onSeekEnd)
     var dragging by remember { mutableStateOf(false) }

@@ -90,7 +90,8 @@ fun NowPlayingScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Player", AppIcons.Play) {
+        // Always say where the video comes from.
+        ScreenHeader(current?.folderName ?: if (external) "Stream" else "Player", AppIcons.Play) {
             TextButton(onClick = { askLink = true }) {
                 Icon(AppIcons.Link, null, tint = Aether.Sub, modifier = Modifier.size(iconSize(20)))
                 Spacer(Modifier.width(6.dp))
@@ -103,8 +104,8 @@ fun NowPlayingScreen(
         }
         val ratio = if (current != null && current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
         Box(
-            Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = 360.dp)
-                .aspectRatio(ratio.coerceAtLeast(0.75f), matchHeightConstraintsFirst = ratio < 1f)
+            Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = if (ratio < 1f) 600.dp else 360.dp)
+                .aspectRatio(ratio.coerceAtLeast(0.5f), matchHeightConstraintsFirst = ratio < 1f)
                 .clip(RoundedCornerShape(18.dp)).background(Color.Black),
         ) {
             val engine = controller.engine

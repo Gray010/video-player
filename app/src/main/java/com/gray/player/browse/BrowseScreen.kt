@@ -513,7 +513,8 @@ private fun VideoGallery(
     val titleAt = remember(groups) {
         buildList { groups.forEach { (t, v) -> if (t.isNotEmpty()) add(t); repeat(v.size) { add(t) } } }
     }
-    val masonry = Settings.galleryStyle.value == "Masonry" && !layout.listLike
+    // "Original" tile shape lets portrait videos stand tall, which needs the masonry layout.
+    val masonry = (Settings.galleryStyle.value == "Masonry" || Settings.thumbAspect.value == "Original") && !layout.listLike
     val fixed = Settings.gridColumns.value
     val minWidth = when (layout) {
         Layout.LIST, Layout.TREE -> 400.dp

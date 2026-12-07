@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextOverflow
 import com.gray.player.browse.formatDuration
@@ -118,11 +121,15 @@ private fun AetherApp(app: App, controller: PlaybackController) {
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val openFolder = { id: String -> folderId = id; tab = Tab.FILES }
     var askResume by remember { mutableStateOf<Pair<Video, Long>?>(null) }
-    val play = { video: Video, fromStart: Boolean -> controller.load(video.uri, video.name, fromStart); tab = Tab.PLAYER }
+    // Outside the Player tab a tap goes straight to full screen; inside it, the video plays in place.
+    val play = { video: Video, fromStart: Boolean ->
+        controller.load(video.uri, video.name, fromStart)
+        if (tab != Tab.PLAYER) fullscreen = true
+    }
     val onOpen = { video: Video ->
         val at = app.store.resumePosition(video.key)
         when {
-            controller.uri == video.uri -> tab = Tab.PLAYER
+            controller.uri == video.uri -> { controller.engine?.play(); if (tab != Tab.PLAYER) fullscreen = true }
             Settings.resumeMode.value == "Ask" && at > 5_000 -> askResume = video to at
             else -> play(video, false)
         }
@@ -137,7 +144,7 @@ private fun AetherApp(app: App, controller: PlaybackController) {
         )
     }
     BackHandler(enabled = tab != Tab.HOME && folderId == null) { tab = Tab.HOME }
-    LaunchedEffect(tab) { if (tab != Tab.PLAYER) controller.pause() }
+    LaunchedEffect(tab, fullscreen) { if (tab != Tab.PLAYER && !fullscreen) controller.pause() }
 
     val activity = LocalActivity.current
     LaunchedEffect(fullscreen) {
@@ -149,8 +156,12 @@ private fun AetherApp(app: App, controller: PlaybackController) {
         if (!fullscreen) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
     val engine = controller.engine
-    if (fullscreen && tab == Tab.PLAYER && engine != null) {
+    if (fullscreen) {
         BackHandler { fullscreen = false }
+        if (engine == null) {
+            Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { CircularProgressIndicator(color = Color.White) }
+            return
+        }
         PlayerScreen(
             controller = controller,
             engine = engine,
@@ -201,7 +212,7 @@ private fun AetherApp(app: App, controller: PlaybackController) {
                 Tab.HOME -> HomeScreen(app.repository, app.store, onOpen, onFolder = openFolder, onAllFolders = { folderId = null; tab = Tab.FILES })
                 Tab.FILES -> BrowseScreen(
                     app.repository, app.store, folderId, onFolder = { folderId = it }, onOpen = onOpen,
-                    servers = app.servers, onPlayLink = { uri, name -> controller.load(uri, name); tab = Tab.PLAYER },
+                    servers = app.servers, onPlayLink = { uri, name -> controller.load(uri, name); fullscreen = true },
                 )
                 Tab.PLAYER -> NowPlayingScreen(
                     app.repository, app.store, controller, onOpen, onFullscreen = { fullscreen = true },
