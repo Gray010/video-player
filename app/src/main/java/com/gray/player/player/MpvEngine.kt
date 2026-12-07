@@ -57,6 +57,9 @@ class MpvEngine(
         setOptionString("input-default-bindings", "no")
         setOptionString("demuxer-max-bytes", "${64 * 1024 * 1024}")
         if (startMs > 0) setOptionString("start", seconds(startMs))
+        setOptionString("sid", if (Settings.subtitlesOn.value) "auto" else "no")
+        setOptionString("slang", Locale.getDefault().language)
+        setOptionString("sub-scale", String.format(Locale.US, "%.2f", Settings.subtitleScale.value))
         init()
         addObserver(this@MpvEngine)
         observeProperty("time-pos", MpvFormat.MPV_FORMAT_DOUBLE)
@@ -68,6 +71,8 @@ class MpvEngine(
         observeProperty("video-params/h", MpvFormat.MPV_FORMAT_INT64)
         observeProperty("frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
         observeProperty("decoder-frame-drop-count", MpvFormat.MPV_FORMAT_INT64)
+        observeProperty("track-list", MpvFormat.MPV_FORMAT_NONE)
+        observeProperty("sid", MpvFormat.MPV_FORMAT_STRING)
     }
 
     override val positionMs: Long get() = position
@@ -126,6 +131,36 @@ class MpvEngine(
         released = true
         mpv.removeObserver(this)
         mpv.destroy()
+    }
+
+    override val canDelaySubtitles get() = true
+
+    override fun selectSubtitle(id: String?) = mpv.setPropertyString("sid", id ?: "no")
+
+    override fun addSubtitle(uri: Uri) {
+        val path = when (uri.scheme) {
+            "content" -> context.contentResolver.openFileDescriptor(uri, "r")?.let { "fd://${it.detachFd()}" } ?: return
+            else -> uri.path ?: return
+        }
+        mpv.command(arrayOf("sub-add", path, "select", displayName(context, uri).substringBeforeLast('.')))
+    }
+
+    override fun setSubtitleDelay(ms: Long) = mpv.setPropertyDouble("sub-delay", ms / 1000.0)
+
+    override fun eventProperty(property: String) {
+        if (property != "track-list" || released) return
+        val count = mpv.getPropertyInt("track-list/count") ?: 0
+        val subs = (0 until count).filter { mpv.getPropertyString("track-list/$it/type") == "sub" }.map { i ->
+            val id = mpv.getPropertyInt("track-list/$i/id") ?: i
+            val title = mpv.getPropertyString("track-list/$i/title")
+            val lang = mpv.getPropertyString("track-list/$i/lang")?.let { Locale.forLanguageTag(it).displayLanguage }
+            SubTrack("$id", listOfNotNull(title, lang).joinToString(" · ").ifEmpty { "Track $id" })
+        }
+        _state.update { it.copy(subtitles = subs) }
+    }
+
+    override fun eventProperty(property: String, value: String) {
+        if (property == "sid") _state.update { it.copy(subtitle = value.takeUnless { v -> v == "no" || v.isBlank() }) }
     }
 
     override fun eventProperty(property: String, value: Double) {

@@ -33,6 +33,10 @@ class PlaybackController(
         private set
     var uri by mutableStateOf<Uri?>(null)
         private set
+    /** Subtitle files loaded by hand, and the sync shift; both survive engine switches. */
+    private val externalSubs = mutableListOf<Uri>()
+    var subtitleDelayMs by mutableStateOf(0L)
+        private set
     private var watchJob: Job? = null
     private var loadJob: Job? = null
     private var probe: Probe? = null
@@ -56,12 +60,17 @@ class PlaybackController(
         engine?.release()
         engine = null
         tried.clear()
+        externalSubs.clear()
+        subtitleDelayMs = 0
         loadJob = scope.launch {
-            val p = withContext(Dispatchers.IO) { AutoPicker.probe(context, data, title) }
+            // Probing a stream would download part of it twice; streams start on Media3 and fall back to mpv.
+            val network = data.scheme == "http" || data.scheme == "https"
+            val p = if (network) Probe(null, null, 0, 0, title.substringAfterLast('.', "").lowercase())
+            else withContext(Dispatchers.IO) { AutoPicker.probe(context, data, title) }
             probe = p
             val manual = parsePick(store.enginePick("file:$key")) ?: defaultPick()
             choice = manual?.kind ?: EngineKind.AUTO
-            val pick = manual ?: autoPick(key, p)
+            val pick = manual ?: if (network) Pick(EngineKind.MEDIA3, Decoder.HARDWARE_COMPATIBLE) else autoPick(key, p)
             pick.warning?.let { notice = it }
             open(pick.kind, pick.decoder, start)
         }
@@ -114,6 +123,8 @@ class PlaybackController(
             else -> Media3Engine(context, target, decoder, startMs, store.badDecoders)
         }
         engine = next
+        externalSubs.forEach(next::addSubtitle)
+        if (subtitleDelayMs != 0L) next.setSubtitleDelay(subtitleDelayMs)
         watchJob = scope.launch {
             val s = next.state.first { it.error != null || (it.stutter && Settings.switchOnStutter.value) }
             s.failedDecoder?.let(store::addBadDecoder)
@@ -187,6 +198,16 @@ class PlaybackController(
         val key = uri?.toString() ?: return
         val duration = e.state.value.durationMs
         store.savePosition(key, if (e.state.value.ended) duration else e.positionMs, duration)
+    }
+
+    fun addSubtitle(file: Uri) {
+        externalSubs += file
+        engine?.addSubtitle(file)
+    }
+
+    fun shiftSubtitles(byMs: Long) {
+        subtitleDelayMs += byMs
+        engine?.setSubtitleDelay(subtitleDelayMs)
     }
 
     fun pause() {

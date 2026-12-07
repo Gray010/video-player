@@ -3,6 +3,7 @@ package com.gray.player
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -199,7 +200,12 @@ private fun AetherApp(app: App, controller: PlaybackController) {
             when (tab) {
                 Tab.HOME -> HomeScreen(app.repository, app.store, onOpen, onFolder = openFolder, onAllFolders = { folderId = null; tab = Tab.FILES })
                 Tab.FILES -> BrowseScreen(app.repository, app.store, folderId, onFolder = { folderId = it }, onOpen = onOpen)
-                Tab.PLAYER -> NowPlayingScreen(app.repository, app.store, controller, onOpen, onFullscreen = { fullscreen = true })
+                Tab.PLAYER -> NowPlayingScreen(
+                    app.repository, app.store, controller, onOpen, onFullscreen = { fullscreen = true },
+                    onOpenLink = { link ->
+                        controller.load(Uri.parse(link), link.substringBefore('?').trimEnd('/').substringAfterLast('/').ifBlank { link })
+                    },
+                )
                 Tab.WEB -> WebScreen(app.repository, app.store, onFolder = openFolder, onOpen = onOpen)
                 Tab.SETTINGS -> SettingsScreen(app.store)
             }

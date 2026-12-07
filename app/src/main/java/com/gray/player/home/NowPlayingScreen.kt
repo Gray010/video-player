@@ -34,6 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gray.player.Aether
+import com.gray.player.iconSize
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
 import com.gray.player.Settings
 import com.gray.player.player.PlaybackController
 import com.gray.player.player.PlayerScreen
@@ -58,6 +66,7 @@ fun NowPlayingScreen(
     controller: PlaybackController,
     onOpen: (Video) -> Unit,
     onFullscreen: () -> Unit,
+    onOpenLink: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val videos by repository.videos.collectAsStateWithLifecycle()
@@ -65,9 +74,15 @@ fun NowPlayingScreen(
     val progress by store.progress.collectAsStateWithLifecycle()
     val all = videos.orEmpty()
     val loaded = controller.uri?.toString()
-    val current = remember(all, recent, loaded) {
-        val byKey = all.associateBy { it.key }
-        loaded?.let { byKey[it] } ?: recent.firstNotNullOfOrNull { byKey[it] } ?: all.maxByOrNull { it.dateAdded }
+    val byKey = remember(all) { all.associateBy { it.key } }
+    val current = remember(byKey, recent, loaded) {
+        if (loaded != null) byKey[loaded] else recent.firstNotNullOfOrNull { byKey[it] } ?: all.maxByOrNull { it.dateAdded }
+    }
+    // Something is loaded that isn't in the library: a stream or a file shared from another app.
+    val external = loaded != null && current == null
+    var askLink by remember { mutableStateOf(false) }
+    if (askLink) {
+        OpenLinkDialog(recent.filter { it.startsWith("http") }, onDismiss = { askLink = false }) { askLink = false; onOpenLink(it) }
     }
     // Nothing loaded yet: queue up the last played video (or the newest) so the tab is never empty.
     LaunchedEffect(current) {
@@ -75,12 +90,18 @@ fun NowPlayingScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Player", AppIcons.Play)
-        if (current == null) {
+        ScreenHeader("Player", AppIcons.Play) {
+            TextButton(onClick = { askLink = true }) {
+                Icon(AppIcons.Link, null, tint = Aether.Sub, modifier = Modifier.size(iconSize(20)))
+                Spacer(Modifier.width(6.dp))
+                Text("Open link", color = Aether.Sub)
+            }
+        }
+        if (current == null && !external) {
             Text("Nothing played yet", color = Aether.Sub, modifier = Modifier.padding(18.dp))
             return@Column
         }
-        val ratio = if (current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
+        val ratio = if (current != null && current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
         Box(
             Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = 360.dp)
                 .aspectRatio(ratio.coerceAtLeast(0.75f), matchHeightConstraintsFirst = ratio < 1f)
@@ -92,9 +113,17 @@ fun NowPlayingScreen(
                     controller = controller, engine = engine, onVideoSize = { _, _ -> }, onRotate = {}, onBack = null,
                     inline = true, onFullscreen = onFullscreen,
                 )
-            } else {
+            } else if (current != null) {
                 Thumbnail(current, progress[current.key], Modifier.fillMaxSize(), radius = 18.dp)
             }
+        }
+        if (current == null) {
+            Text(
+                controller.title, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            )
+            Text(loaded.orEmpty(), color = Aether.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
+            return@Column
         }
         val upNext = remember(all, current) {
             all.filter { it.folderId == current.folderId }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -143,4 +172,32 @@ fun NowPlayingScreen(
             }
         }
     }
+}
+
+/** Paste a stream link (http, HLS .m3u8, DASH .mpd); recent links are one tap away. */
+@Composable
+private fun OpenLinkDialog(recentLinks: List<String>, onDismiss: () -> Unit, onOpen: (String) -> Unit) {
+    var url by remember { mutableStateOf("") }
+    val valid = url.trim().let { it.startsWith("http://") || it.startsWith("https://") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Open link") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    url, { url = it }, singleLine = true, placeholder = { Text("https://…") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                recentLinks.take(5).forEach { link ->
+                    Text(
+                        link, color = Aether.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().clickable { onOpen(link) }.padding(vertical = 10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = { onOpen(url.trim()) }) { Text("Play") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

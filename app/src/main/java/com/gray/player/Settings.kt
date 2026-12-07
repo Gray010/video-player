@@ -65,6 +65,10 @@ object Settings {
     val thermalBackoff = Setting("thermal_backoff", true)
     /** On tapping a part-watched video: "Ask", "Resume" or "Start" over. */
     val resumeMode = Setting("resume_mode", "Ask")
+
+    // Subtitles
+    val subtitlesOn = Setting("subtitles_on", true)
+    val subtitleScale = Setting("subtitle_scale", 1f)
     val autoRotate = Setting("auto_rotate", true)
     val skipSeconds = Setting("skip_seconds", 10)
     val holdSpeed = Setting("hold_speed", 2f)

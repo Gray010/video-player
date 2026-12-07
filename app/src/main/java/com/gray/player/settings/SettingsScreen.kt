@@ -88,6 +88,10 @@ fun SettingsScreen(store: Store) {
         item { IntSlider("Full swipe seeks", Settings.swipeSeekSeconds, 30..600, step = 30) { "$it s" } }
         item { FloatSlider("Hide controls after", Settings.controlsHideSeconds, 1.5f..10f, step = 0.5f) { "${fmt(it)} s" } }
 
+        item { Section("Subtitles") }
+        item { Toggle("Show subtitles automatically", "In your phone's language, or untagged ones", Settings.subtitlesOn) }
+        item { FloatSlider("Subtitle size", Settings.subtitleScale, 0.6f..2f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
+
         item { Section("Gestures") }
         item { Toggle("Brightness (swipe left side)", null, Settings.gestureBrightness) }
         item { Toggle("Volume (swipe right side)", null, Settings.gestureVolume) }

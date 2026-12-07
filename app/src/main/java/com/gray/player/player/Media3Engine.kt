@@ -11,6 +11,10 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.text.CueGroup
+import com.gray.player.Settings
+import java.util.Locale
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,8 +29,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 class Media3Engine(
-    context: Context,
-    uri: Uri,
+    private val context: Context,
+    private val uri: Uri,
     override val decoder: Decoder,
     startMs: Long,
     avoid: Set<String>,
@@ -69,7 +73,20 @@ class Media3Engine(
 
             // Media3 plays a file even when it has no decoder for one of its tracks (picture or sound
             // just goes missing). Treat that as a failure so Auto can switch engines.
+            override fun onCues(cueGroup: CueGroup) {
+                _state.update { it.copy(cue = cueGroup.cues.mapNotNull { c -> c.text?.toString() }.joinToString("\n").ifBlank { null }) }
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
+                val text = tracks.groups.withIndex().filter { it.value.type == C.TRACK_TYPE_TEXT }
+                val subs = text.flatMap { (g, group) ->
+                    (0 until group.length).map { t ->
+                        val f = group.getTrackFormat(t)
+                        SubTrack("$g:$t", f.label ?: f.language?.let { Locale.forLanguageTag(it).displayLanguage } ?: "Track ${g + 1}")
+                    }
+                }
+                val on = text.firstNotNullOfOrNull { (g, group) -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let { "$g:$it" } }
+                _state.update { it.copy(subtitles = subs, subtitle = on) }
                 val missing = listOf(C.TRACK_TYPE_VIDEO to "video", C.TRACK_TYPE_AUDIO to "audio")
                     .firstOrNull { (type, _) ->
                         tracks.containsType(type) && !tracks.isTypeSupported(type, false)
@@ -82,7 +99,13 @@ class Media3Engine(
                 if (meter.add(droppedFrames, SystemClock.elapsedRealtime())) _state.update { it.copy(stutter = true) }
             }
         })
-        player.setMediaItem(MediaItem.fromUri(uri), startMs)
+        // Show subtitles in the phone's language by default, and untagged ones too.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setPreferredTextLanguage(Locale.getDefault().language)
+            .setSelectUndeterminedTextLanguage(true)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Settings.subtitlesOn.value)
+            .build()
+        player.setMediaItem(item(), startMs)
         player.prepare()
         player.playWhenReady = true
     }
@@ -101,6 +124,37 @@ class Media3Engine(
 
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
     override fun release() = player.release()
+
+    private val external = mutableListOf<MediaItem.SubtitleConfiguration>()
+
+    private fun item() = MediaItem.Builder().setUri(uri).setSubtitleConfigurations(external).build()
+
+    override fun selectSubtitle(id: String?) {
+        val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, id == null)
+        if (id != null) {
+            val (g, t) = id.split(':').map(String::toInt)
+            builder.setOverrideForType(TrackSelectionOverride(player.currentTracks.groups[g].mediaTrackGroup, t))
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    override fun addSubtitle(uri: Uri) {
+        val name = displayName(context, uri).lowercase()
+        val mime = when {
+            name.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+            name.endsWith(".ass") || name.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+            name.endsWith(".ttml") || name.endsWith(".xml") -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        external += MediaItem.SubtitleConfiguration.Builder(uri).setMimeType(mime).setLabel(name.substringBeforeLast('.'))
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+        val at = player.currentPosition
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        player.setMediaItem(item(), at)
+        player.prepare()
+    }
 
     private companion object {
         fun renderers(context: Context, decoder: Decoder, avoid: Set<String>) = DefaultRenderersFactory(context)

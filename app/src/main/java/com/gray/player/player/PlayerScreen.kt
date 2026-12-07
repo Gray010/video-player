@@ -57,6 +57,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import java.util.Locale
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -252,6 +259,16 @@ fun PlayerScreen(
                 },
         )
 
+        state.cue?.let { text ->
+            Text(
+                text, color = Color.White, textAlign = TextAlign.Center,
+                style = TextStyle(
+                    fontSize = (18 * Settings.subtitleScale.value).sp, fontWeight = FontWeight.Medium,
+                    shadow = Shadow(Color.Black, Offset(0f, 2f), 6f),
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = if (controls) 120.dp else 28.dp),
+            )
+        }
         overlay?.let { Pill(it, Modifier.align(Alignment.Center), big = true) }
         if (state.buffering && overlay == null && !controls) Pill("Loading…", Modifier.align(Alignment.Center))
         notice?.let { Pill(it, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 56.dp)) }
@@ -335,6 +352,7 @@ fun PlayerScreen(
                                     speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]
                                     engine.setSpeed(speed)
                                 }
+                                SubtitleMenu(engine, controller)
                                 GlassPill(if (zoom > 1f) "Fill" else "Fit") { zoom = if (zoom > 1f) 1f else fillZoom }
                                 if (!inline) GlassPill("Rotate", onRotate)
                                 GlassButton(size = 42, onClick = { locked = true; controls = true }) {
@@ -379,6 +397,48 @@ private fun GlassButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/** CC: pick a subtitle track, load one from a file, and (mpv) shift its timing. */
+@Composable
+private fun SubtitleMenu(engine: Engine, controller: PlaybackController) {
+    val state by engine.state.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(controller::addSubtitle)
+    }
+    Box {
+        GlassPill(if (state.subtitle != null) "CC" else "CC off") { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Off") },
+                leadingIcon = { if (state.subtitle == null) Icon(Icons.Filled.Check, null) },
+                onClick = { open = false; engine.selectSubtitle(null) },
+            )
+            state.subtitles.forEach { track ->
+                DropdownMenuItem(
+                    text = { Text(track.label) },
+                    leadingIcon = { if (track.id == state.subtitle) Icon(Icons.Filled.Check, null) },
+                    onClick = { open = false; engine.selectSubtitle(track.id) },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Load from file") }, onClick = { open = false; pick.launch(arrayOf("*/*")) })
+            if (engine.canDelaySubtitles) {
+                val delay = controller.subtitleDelayMs
+                DropdownMenuItem(
+                    text = { Text("Sync: ${if (delay > 0) "+" else ""}${String.format(Locale.US, "%.1f", delay / 1000f)} s") },
+                    onClick = {},
+                    trailingIcon = {
+                        Row {
+                            TextButton(onClick = { controller.shiftSubtitles(-100) }) { Text("−0.1") }
+                            TextButton(onClick = { controller.shiftSubtitles(100) }) { Text("+0.1") }
+                        }
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

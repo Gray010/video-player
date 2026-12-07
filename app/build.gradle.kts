@@ -52,6 +52,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("dev.jdtech.mpv:libmpv:1.1.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     testImplementation("junit:junit:4.13.2")

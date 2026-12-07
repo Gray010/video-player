@@ -45,13 +45,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.RowScope
 import com.gray.player.Aether
 import com.gray.player.Settings
 import com.gray.player.iconSize
 
 /** Screen header: the title (with a back arrow inside folders) and an optional storage pill. */
 @Composable
-fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+fun ScreenHeader(
+    title: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.size(iconSize(32))) {
@@ -63,6 +70,7 @@ fun ScreenHeader(title: String, icon: ImageVector, modifier: Modifier = Modifier
             title, color = Aether.Text, fontSize = Settings.titleSize.value.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
         )
+        actions()
         if (Settings.showStoragePill.value) StoragePill()
     }
 }
