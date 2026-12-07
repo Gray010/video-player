@@ -39,7 +39,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        // smbj and Bouncy Castle both ship these; neither is needed at runtime.
+        resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST")
+    }
 }
 
 dependencies {
@@ -55,6 +59,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("dev.jdtech.mpv:libmpv:1.1.0")
+    implementation("com.hierynomus:smbj:0.15.0")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     testImplementation("junit:junit:4.13.2")
 }

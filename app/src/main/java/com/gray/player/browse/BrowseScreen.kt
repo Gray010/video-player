@@ -2,6 +2,11 @@ package com.gray.player.browse
 
 import com.gray.player.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import android.net.Uri
+import com.gray.player.network.NetworkBrowser
+import com.gray.player.network.SmbServers
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.offset
@@ -86,7 +91,7 @@ import com.gray.player.data.VideoRepository
 
 private val Layout.listLike get() = this == Layout.LIST || this == Layout.TREE
 
-private enum class Scope(val label: String) { FOLDERS("Folders"), ALL("All videos"), FAVORITES("Favorites") }
+private enum class Scope(val label: String) { FOLDERS("Folders"), ALL("All videos"), FAVORITES("Favorites"), NETWORK("Network") }
 
 /** The Files tab: folders, all videos and favorites, with search, layouts and sort. */
 @Composable
@@ -96,6 +101,8 @@ fun BrowseScreen(
     folderId: String?,
     onFolder: (String?) -> Unit,
     onOpen: (Video) -> Unit,
+    servers: SmbServers,
+    onPlayLink: (Uri, String) -> Unit,
 ) {
     val videos by repository.videos.collectAsStateWithLifecycle()
     val favorites by store.favorites.collectAsStateWithLifecycle()
@@ -185,7 +192,7 @@ fun BrowseScreen(
                 SortMenu(sort, descending, store::setSort, showHidden, onToggleHidden = { Settings.showHidden.value = !showHidden })
             }
             if (atRoot) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Scope.entries.forEach { s ->
                         ScopeChip(s.label, scope == s.ordinal) { scope = s.ordinal }
                     }
@@ -203,6 +210,7 @@ fun BrowseScreen(
             Layout.BIG -> GridCells.Adaptive((Settings.tileMinWidth.value * 2).dp)
         }
         when {
+            atRoot && scope == Scope.NETWORK.ordinal -> NetworkBrowser(servers, top, onPlayLink)
             videos == null -> Box(Modifier.fillMaxSize().padding(top = top), Alignment.Center) { CircularProgressIndicator(color = Aether.Indigo) }
             showFolders && layout == Layout.TREE -> TreeList(
                 folders, hidden, videoOrder, top, selected,

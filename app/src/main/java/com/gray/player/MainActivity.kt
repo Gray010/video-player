@@ -199,7 +199,10 @@ private fun AetherApp(app: App, controller: PlaybackController) {
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
                 Tab.HOME -> HomeScreen(app.repository, app.store, onOpen, onFolder = openFolder, onAllFolders = { folderId = null; tab = Tab.FILES })
-                Tab.FILES -> BrowseScreen(app.repository, app.store, folderId, onFolder = { folderId = it }, onOpen = onOpen)
+                Tab.FILES -> BrowseScreen(
+                    app.repository, app.store, folderId, onFolder = { folderId = it }, onOpen = onOpen,
+                    servers = app.servers, onPlayLink = { uri, name -> controller.load(uri, name); tab = Tab.PLAYER },
+                )
                 Tab.PLAYER -> NowPlayingScreen(
                     app.repository, app.store, controller, onOpen, onFullscreen = { fullscreen = true },
                     onOpenLink = { link ->

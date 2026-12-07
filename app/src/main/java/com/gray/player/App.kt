@@ -11,6 +11,7 @@ import com.gray.player.data.VideoRepository
 class App : Application(), SingletonImageLoader.Factory {
     val repository by lazy { VideoRepository(this) }
     val store by lazy { Store(this) }
+    val servers by lazy { com.gray.player.network.SmbServers(this) }
 
     override fun onCreate() {
         super.onCreate()
