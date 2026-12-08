@@ -25,12 +25,12 @@ class PlaybackController(
     private val scope: CoroutineScope,
 ) {
     var engine by mutableStateOf<Engine?>(null)
+        private set
     /** Sound off; the Player tab starts muted (setting), full screen starts with sound. */
     private var mutedState by mutableStateOf(false)
     var muted: Boolean
         get() = mutedState
         set(value) { mutedState = value; engine?.setMuted(value) }
-        private set
     var choice by mutableStateOf(EngineKind.AUTO)
         private set
     var notice by mutableStateOf<String?>(null)
