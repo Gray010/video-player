@@ -83,6 +83,7 @@ fun SettingsScreen(store: Store) {
         item { Toggle("Cool down when warm", "Uses the lightest decoder if the phone heats up", Settings.thermalBackoff) }
         item { Choice("Part-watched videos", null, listOf("Ask" to "Ask", "Resume" to "Resume", "Start" to "Start over"), Settings.resumeMode) }
         item { Toggle("Rotate to fit the video", null, Settings.autoRotate) }
+        item { Toggle("Mute in the Player tab", "Full screen always starts with sound", Settings.mutePlayerTab) }
         item { IntSlider("Double-tap skip", Settings.skipSeconds, 5..60, step = 5) { "$it s" } }
         item { FloatSlider("Hold speed", Settings.holdSpeed, 1.25f..4f, step = 0.25f) { "${fmt(it)}×" } }
         item { IntSlider("Full swipe seeks", Settings.swipeSeekSeconds, 30..600, step = 30) { "$it s" } }

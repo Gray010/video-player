@@ -138,6 +138,8 @@ fun PlayerScreen(
             controls = false
         }
     }
+    // The Player tab starts muted (setting); full screen starts with sound.
+    LaunchedEffect(inline) { controller.muted = inline && Settings.mutePlayerTab.value }
     LaunchedEffect(notice) {
         if (notice != null) {
             delay(4000)
@@ -311,6 +313,30 @@ fun PlayerScreen(
                             EngineMenu(engine, controller)
                         }
 
+                        // Basic controls sit in the middle of the picture.
+                        Row(
+                            Modifier.align(Alignment.Center),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(if (inline) 20.dp else 36.dp),
+                        ) {
+                            GlassButton(size = 46, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
+                                Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(iconDp(23)))
+                            }
+                            GlassButton(size = 64, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                                Icon(
+                                    if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
+                                    if (state.playing) "Pause" else "Play",
+                                    tint = Color.White, modifier = Modifier.size(iconDp(32)),
+                                )
+                            }
+                            GlassButton(size = 46, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
+                                Icon(
+                                    AppIcons.Replay10, "Forward ${Settings.skipSeconds.value} seconds", tint = Color.White,
+                                    modifier = Modifier.size(iconDp(23)).graphicsLayer(scaleX = -1f),
+                                )
+                            }
+                        }
+
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
@@ -349,20 +375,11 @@ fun PlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(if (inline) 6.dp else 8.dp),
                             ) {
-                                GlassButton(size = 52, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                                GlassButton(size = 42, onClick = { controller.muted = !controller.muted }) {
                                     Icon(
-                                        if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
-                                        if (state.playing) "Pause" else "Play",
-                                        tint = Color.White, modifier = Modifier.size(iconDp(26)),
-                                    )
-                                }
-                                GlassButton(size = 42, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
-                                    Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(iconDp(21)))
-                                }
-                                GlassButton(size = 42, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
-                                    Icon(
-                                        AppIcons.Replay10, "Forward ${Settings.skipSeconds.value} seconds", tint = Color.White,
-                                        modifier = Modifier.size(iconDp(21)).graphicsLayer(scaleX = -1f),
+                                        if (controller.muted) AppIcons.VolumeOff else AppIcons.VolumeUp,
+                                        if (controller.muted) "Unmute" else "Mute",
+                                        tint = Color.White, modifier = Modifier.size(iconDp(20)),
                                     )
                                 }
                                 GlassPill("${speed.toString().removeSuffix(".0")}x") {

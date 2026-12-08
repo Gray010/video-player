@@ -68,6 +68,7 @@ object Settings {
 
     // Subtitles
     val subtitlesOn = Setting("subtitles_on", true)
+    val mutePlayerTab = Setting("mute_player_tab", true)
     val subtitleScale = Setting("subtitle_scale", 1f)
     val autoRotate = Setting("auto_rotate", true)
     val skipSeconds = Setting("skip_seconds", 10)

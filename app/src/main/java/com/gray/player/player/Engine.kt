@@ -48,6 +48,7 @@ interface Engine {
     fun pause()
     fun seekTo(ms: Long, exact: Boolean = true)
     fun setSpeed(speed: Float)
+    fun setMuted(muted: Boolean)
     fun release()
 
     fun selectSubtitle(id: String?)

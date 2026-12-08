@@ -129,6 +129,7 @@ class MpvEngine(
     }
 
     override fun setSpeed(speed: Float) = mpv.setPropertyDouble("speed", speed.toDouble())
+    override fun setMuted(muted: Boolean) = mpv.setPropertyBoolean("mute", muted)
 
     override fun release() {
         if (released) return

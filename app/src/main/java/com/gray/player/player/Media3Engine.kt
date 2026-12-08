@@ -126,6 +126,7 @@ class Media3Engine(
     }
 
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
+    override fun setMuted(muted: Boolean) { player.volume = if (muted) 0f else 1f }
     override fun release() = player.release()
 
     private fun item() = MediaItem.Builder().setUri(uri).setSubtitleConfigurations(external).build()
