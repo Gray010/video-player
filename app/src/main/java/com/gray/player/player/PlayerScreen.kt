@@ -68,13 +68,10 @@ import androidx.compose.ui.text.style.TextAlign
 import java.util.Locale
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asFrameworkPaint
-import androidx.compose.ui.graphics.drawIntoCanvas
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
@@ -427,17 +424,14 @@ private fun Modifier.glass(strength: Float, shape: Shape, pressed: Boolean = fal
     return this
         // Soft neumorphic shadows go before the clip so the button's own clip can't cut them; a pressed button looks pushed in.
         .then(if (pressed) Modifier else Modifier.drawBehind {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            drawIntoCanvas { canvas ->
-                val paint = Paint()
-                paint.asFrameworkPaint().apply {
-                    color = android.graphics.Color.TRANSPARENT
-                    setShadowLayer(10.dp.toPx(), 3.dp.toPx(), 4.dp.toPx(), Color.Black.copy(alpha = dark).toArgb())
-                }
-                canvas.drawOutline(outline, paint)
-                paint.asFrameworkPaint().setShadowLayer(8.dp.toPx(), -2.dp.toPx(), -2.dp.toPx(), Color.White.copy(alpha = light).toArgb())
-                canvas.drawOutline(outline, paint)
-            }
+            // Both glass shapes are fully rounded (circle, 50% pill), so a round rect with r = h/2 traces them.
+            val r = size.minDimension / 2
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.TRANSPARENT }
+            val canvas = drawContext.canvas.nativeCanvas
+            paint.setShadowLayer(10.dp.toPx(), 3.dp.toPx(), 4.dp.toPx(), Color.Black.copy(alpha = dark).toArgb())
+            canvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
+            paint.setShadowLayer(8.dp.toPx(), -2.dp.toPx(), -2.dp.toPx(), Color.White.copy(alpha = light).toArgb())
+            canvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
         })
         .clip(shape)
         .background(Color.Black.copy(alpha = 0.28f))
