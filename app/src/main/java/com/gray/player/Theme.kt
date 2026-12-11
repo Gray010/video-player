@@ -116,3 +116,11 @@ fun PillText(text: String, modifier: Modifier = Modifier, color: Color = Aether.
 
 /** Icon size scaled by the "Icon size" setting. */
 fun iconSize(base: Int): Dp = (base * Settings.iconScale.value).dp
+
+/** The four text sizes of the player screens; nothing smaller than 12sp. */
+object AetherText {
+    val Title = 18.sp
+    val Body = 14.sp
+    val Label = 12.sp
+    val Caption = 12.sp
+}

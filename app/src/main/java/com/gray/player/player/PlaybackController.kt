@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.gray.player.Settings
@@ -31,6 +32,10 @@ class PlaybackController(
     var muted: Boolean
         get() = mutedState
         set(value) { mutedState = value; engine?.setMuted(value) }
+    /** Playback speed for the whole video; back to 1x whenever a new video loads. */
+    var speed by mutableFloatStateOf(1f)
+    /** True until the first screen showing a freshly loaded video has applied the default mute. */
+    var mutePending = false
     var choice by mutableStateOf(EngineKind.AUTO)
         private set
     var notice by mutableStateOf<String?>(null)
@@ -67,6 +72,8 @@ class PlaybackController(
         tried.clear()
         externalSubs.clear()
         subtitleDelayMs = 0
+        speed = 1f
+        mutePending = true
         loadJob = scope.launch {
             // Probing a stream would download part of it twice; streams start on Media3 and fall back to mpv.
             val network = data.scheme == "http" || data.scheme == "https"
@@ -129,6 +136,7 @@ class PlaybackController(
         }
         engine = next
         next.setMuted(muted)
+        if (speed != 1f) next.setSpeed(speed)
         externalSubs.forEach(next::addSubtitle)
         if (subtitleDelayMs != 0L) next.setSubtitleDelay(subtitleDelayMs)
         watchJob = scope.launch {

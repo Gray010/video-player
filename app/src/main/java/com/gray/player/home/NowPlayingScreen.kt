@@ -33,6 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gray.player.Aether
+import com.gray.player.AetherText
+import com.gray.player.browse.VideoTile
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.mutableIntStateOf
 import com.gray.player.iconSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -56,6 +62,9 @@ import com.gray.player.browse.formatDuration
 import com.gray.player.data.Store
 import com.gray.player.data.Video
 import com.gray.player.data.VideoRepository
+
+private val Inset = 16.dp
+private const val PAGE = 20
 
 /** Player tab: the current video playing inline, with what comes after it in its folder. */
 @Composable
@@ -98,14 +107,14 @@ fun NowPlayingScreen(
             }
         }
         if (current == null && !external) {
-            Text("Nothing played yet", color = Aether.Sub, modifier = Modifier.padding(18.dp))
+            Text("Nothing played yet", color = Aether.Sub, fontSize = AetherText.Body, modifier = Modifier.padding(Inset))
             return@Column
         }
         // One scrolling column (not lazy) so the playing surface survives scrolling off screen; up next is capped at 20.
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             val ratio = if (current != null && current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
             Box(
-                Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = if (ratio < 1f) 600.dp else 360.dp)
+                Modifier.align(Alignment.CenterHorizontally).padding(horizontal = Inset).fillMaxWidth().heightIn(max = if (ratio < 1f) 600.dp else 360.dp)
                     .aspectRatio(ratio.coerceAtLeast(0.5f), matchHeightConstraintsFirst = ratio < 1f)
                     .clip(RoundedCornerShape(18.dp)).background(Color.Black),
             ) {
@@ -121,19 +130,20 @@ fun NowPlayingScreen(
             }
             if (current == null) {
                 Text(
-                    controller.title, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    controller.title, color = Aether.Text, fontSize = AetherText.Title, fontWeight = FontWeight.Medium, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Inset, vertical = 16.dp),
                 )
-                if (loaded?.startsWith("http://127.0.0.1") == false) Text(loaded, color = Aether.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
+                if (loaded?.startsWith("http://127.0.0.1") == false) Text(loaded, color = Aether.Dim, fontSize = AetherText.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Inset))
                 return@Column
             }
-            val upNext = remember(all, current) {
+            val folderVideos = remember(all, current) {
                 all.filter { it.folderId == current.folderId }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
                     .let { list -> val i = list.indexOf(current); list.drop(i + 1) + list.take(i) }
-                    .take(20)
             }
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Text(current.name, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            var shownCount by remember(current) { mutableIntStateOf(PAGE) }
+            val upNext = folderVideos.take(shownCount)
+            Column(Modifier.padding(horizontal = Inset, vertical = 16.dp)) {
+                Text(current.name, color = Aether.Text, fontSize = AetherText.Title, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     listOfNotNull(
@@ -141,30 +151,43 @@ fun NowPlayingScreen(
                         formatDuration(current.durationMs),
                         Formatter.formatShortFileSize(context, current.size),
                     ).joinToString(" • "),
-                    color = Aether.Sub, fontSize = 13.sp,
+                    color = Aether.Sub, fontSize = AetherText.Body,
                 )
             }
             if (upNext.isNotEmpty()) {
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
-                    SectionLabel("Up next", Modifier.weight(1f))
-                    Text("Double-tap sides ±${Settings.skipSeconds.value}s", color = Aether.Dim, fontSize = 11.sp)
+                SectionLabel("Up next · ${upNext.size}/${folderVideos.size}", Modifier.padding(horizontal = Inset, vertical = 8.dp))
+                // Two plain columns (no lazy grid inside a scrolling column), each tile goes to the shorter one.
+                val heights = FloatArray(2)
+                val columns = List(2) { mutableListOf<Video>() }
+                upNext.forEach { v ->
+                    val c = if (heights[0] <= heights[1]) 0 else 1
+                    columns[c] += v
+                    heights[c] += if (v.width > 0 && v.height > 0) v.height.toFloat() / v.width else 9f / 16f
                 }
-                upNext.forEach { video ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpen(video) }.padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Thumbnail(video, progress[video.key], Modifier.width(140.dp), radius = 10.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${formatDuration(video.durationMs)} • ${Formatter.formatShortFileSize(context, video.size)}",
-                                color = Aether.Dim, fontSize = 12.sp,
-                            )
+                Row(Modifier.fillMaxWidth().padding(horizontal = Inset), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    columns.forEach { col ->
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            col.forEach { video ->
+                                VideoTile(
+                                    video, progress[video.key], null, onClick = { onOpen(video) }, onLongClick = {}, onMore = {},
+                                    original = true,
+                                )
+                            }
                         }
                     }
-                    HorizontalDivider(Modifier.padding(start = 170.dp, end = 18.dp), color = Aether.Border)
+                }
+                if (shownCount < folderVideos.size) {
+                    Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Load more", color = Color.White, fontSize = AetherText.Body, fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF0E1014).copy(alpha = 0.40f))
+                                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f))), RoundedCornerShape(50))
+                                .clickable { shownCount += PAGE }
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -189,7 +212,7 @@ private fun OpenLinkDialog(recentLinks: List<String>, onDismiss: () -> Unit, onO
                 )
                 recentLinks.take(5).forEach { link ->
                     Text(
-                        link, color = Aether.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        link, color = Aether.Sub, fontSize = AetherText.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clickable { onOpen(link) }.padding(vertical = 10.dp),
                     )
                 }
