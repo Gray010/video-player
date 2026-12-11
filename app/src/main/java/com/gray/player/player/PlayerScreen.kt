@@ -57,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -415,32 +417,29 @@ private fun iconDp(base: Int) = com.gray.player.iconSize(base) * (if (LocalCompa
 private val LocalCompact = staticCompositionLocalOf { false }
 
 /**
- * Neutral frosted glass: a dark base keeps white icons readable on bright frames, a white wash
- * and a light rim make it read as glass. No accent colour on controls.
+ * Smoked glass with an inner glow: a dark tint keeps white icons readable on any frame, a soft glow just
+ * inside the rim and a brighter top edge make it read as glass. No accent colour on controls.
  */
 private fun Modifier.glass(strength: Float, shape: Shape, pressed: Boolean = false, primary: Boolean = false): Modifier {
     val k = strength / 0.18f // 0.18 is the default strength, which gives the reference look
-    val dark = 0.45f; val light = 0.10f
+    val glow = if (primary) 0.16f else 0.10f
     return this
-        // Soft neumorphic shadows go before the clip so the button's own clip can't cut them; a pressed button looks pushed in.
+        // Soft drop shadow before the clip so the clip can't cut it; a pressed button loses it and sits flat.
         .then(if (pressed) Modifier else Modifier.drawBehind {
             // Both glass shapes are fully rounded (circle, 50% pill), so a round rect with r = h/2 traces them.
             val r = size.minDimension / 2
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.TRANSPARENT }
-            val canvas = drawContext.canvas.nativeCanvas
-            paint.setShadowLayer(10.dp.toPx(), 3.dp.toPx(), 4.dp.toPx(), Color.Black.copy(alpha = dark).toArgb())
-            canvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
-            paint.setShadowLayer(8.dp.toPx(), -2.dp.toPx(), -2.dp.toPx(), Color.White.copy(alpha = light).toArgb())
-            canvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
+            paint.setShadowLayer(11.dp.toPx(), 0f, 8.dp.toPx(), Color.Black.copy(alpha = 0.35f).toArgb())
+            drawContext.canvas.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
         })
         .clip(shape)
-        .background(Color.Black.copy(alpha = 0.28f))
-        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = ((if (primary) 0.28f else 0.20f) * k).coerceIn(0f, 1f)), Color.White.copy(alpha = (0.05f * k).coerceIn(0f, 1f)))))
-        .border(
-            1.dp,
-            Brush.linearGradient(listOf(Color.White.copy(alpha = if (primary) 0.65f else 0.50f), Color.White.copy(alpha = if (primary) 0.10f else 0.06f))),
-            shape,
-        )
+        .background(Color(0xFF0E1014).copy(alpha = (0.40f * k).coerceIn(0.15f, 0.9f)))
+        // Inner glow: edge-centred strokes, half clipped away, stack brightest at the rim and fade inwards.
+        .drawBehind {
+            val r = CornerRadius(size.minDimension / 2)
+            for (w in listOf(5.dp, 10.dp, 16.dp)) drawRoundRect(Color.White.copy(alpha = glow / 3), cornerRadius = r, style = Stroke(w.toPx()))
+        }
+        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.12f))), shape)
 }
 
 /** A round glass control. */
