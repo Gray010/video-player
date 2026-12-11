@@ -86,6 +86,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -94,7 +95,6 @@ import com.gray.player.Aether
 import com.gray.player.AetherText
 import com.gray.player.Settings
 import com.gray.player.browse.AppIcons
-import com.gray.player.iconSize
 import com.gray.player.browse.SeekBar
 import com.gray.player.browse.formatDuration
 import kotlinx.coroutines.delay
@@ -332,7 +332,7 @@ fun PlayerScreen(
                             Pill("Hold to unlock")
                             Spacer(Modifier.height(8.dp))
                             GlassButton(size = 56, onClick = {}, onLongClick = { locked = false }) {
-                                Icon(AppIcons.Lock, "Unlock", tint = Color.White, modifier = Modifier.size(iconSize(24)))
+                                Icon(AppIcons.Lock, "Unlock", tint = Color.White, modifier = Modifier.size(ctlIcon(24)))
                             }
                         }
                     } else {
@@ -342,7 +342,7 @@ fun PlayerScreen(
                         ) {
                             if (onBack != null) {
                                 GlassButton(size = 48, onClick = onBack) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(iconSize(24)))
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(ctlIcon(24)))
                                 }
                                 Spacer(Modifier.width(8.dp))
                             }
@@ -352,9 +352,9 @@ fun PlayerScreen(
                                 fontSize = AetherText.Title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
                             )
                             SpeedMenu(controller.speed) { controller.speed = it; engine.setSpeed(it) }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(4.dp))
                             MoreMenu(engine, controller, filled = zoom > 1f, onToggleFit = { zoom = if (zoom > 1f) 1f else fillZoom }, onRotate = if (inline) null else onRotate)
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(4.dp))
                             EngineMenu(engine, controller)
                         }
 
@@ -387,7 +387,7 @@ fun PlayerScreen(
                                         Icon(
                                             if (inline) AppIcons.Fullscreen else AppIcons.FullscreenExit,
                                             if (inline) "Full screen" else "Exit full screen",
-                                            tint = Color.White, modifier = Modifier.size(iconSize(24)),
+                                            tint = Color.White, modifier = Modifier.size(ctlIcon(24)),
                                         )
                                     }
                                 }
@@ -398,32 +398,32 @@ fun PlayerScreen(
                                     Icon(
                                         if (controller.muted) AppIcons.VolumeOff else AppIcons.VolumeUp,
                                         if (controller.muted) "Unmute" else "Mute",
-                                        tint = Color.White, modifier = Modifier.size(iconSize(24)),
+                                        tint = Color.White, modifier = Modifier.size(ctlIcon(24)),
                                     )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(if (inline) 16.dp else 32.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (inline) 8.dp else 24.dp),
                                 ) {
                                     GlassButton(size = 48, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
-                                        Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(iconSize(24)))
+                                        Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(ctlIcon(24)))
                                     }
                                     GlassButton(size = 64, primary = true, onClick = { if (state.playing) engine.pause() else engine.play() }) {
                                         Icon(
                                             if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
                                             if (state.playing) "Pause" else "Play",
-                                            tint = Color.White, modifier = Modifier.size(iconSize(32)),
+                                            tint = Color.White, modifier = Modifier.size(ctlIcon(32)),
                                         )
                                     }
                                     GlassButton(size = 48, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
                                         Icon(
                                             AppIcons.Replay10, "Forward ${Settings.skipSeconds.value} seconds", tint = Color.White,
-                                            modifier = Modifier.size(iconSize(24)).graphicsLayer(scaleX = -1f),
+                                            modifier = Modifier.size(ctlIcon(24)).graphicsLayer(scaleX = -1f),
                                         )
                                     }
                                 }
                                 GlassButton(size = 48, onClick = { locked = true; controls = true }, modifier = Modifier.align(Alignment.CenterEnd)) {
-                                    Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(iconSize(24)))
+                                    Icon(AppIcons.LockOpen, "Lock controls", tint = Color.White, modifier = Modifier.size(ctlIcon(24)))
                                 }
                             }
                         }
@@ -472,7 +472,10 @@ private fun Modifier.glass(strength: Float, shape: Shape, primary: Boolean = fal
 private fun Modifier.pressScale(pressed: Boolean): Modifier =
     graphicsLayer { scaleX = if (pressed) 0.94f else 1f; scaleY = if (pressed) 0.94f else 1f }
 
-/** A round glass control, never smaller than 48 dp. [onLongClick] replaces the tap (used by unlock). */
+/** Control icon: ~70% of the base size, times the user's "Player button size" and icon size settings. */
+private fun ctlIcon(base: Int): Dp = (base * 0.7f * Settings.controlScale.value * Settings.iconScale.value).dp
+
+/** A round glass control drawn at ~70% of [size] inside a tap box of at least 48 dp. [onLongClick] replaces the tap (used by unlock). */
 @Composable
 private fun GlassButton(
     size: Int,
@@ -487,11 +490,10 @@ private fun GlassButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     var held by remember { mutableStateOf(false) }
+    val visual = (size * 0.7f * Settings.controlScale.value).dp
     Box(
         modifier
-            .size(maxOf(48f, size * Settings.controlScale.value).dp)
-            .pressScale(pressed || held)
-            .glass(g, CircleShape, primary)
+            .size(maxOf(48.dp, visual))
             .then(
                 if (onLongClick == null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick)
                 else Modifier.pointerInput(onLongClick) {
@@ -499,10 +501,12 @@ private fun GlassButton(
                 },
             ),
         contentAlignment = Alignment.Center,
-    ) { content() }
+    ) {
+        Box(Modifier.size(visual).pressScale(pressed || held).glass(g, CircleShape, primary), contentAlignment = Alignment.Center) { content() }
+    }
 }
 
-/** The fixed-width glass pill (speed). */
+/** The glass pill (speed), drawn at ~70% inside a tap box of at least 48 dp. */
 @Composable
 private fun GlassPill(label: String, onClick: () -> Unit) {
     val g = Settings.glassStrength.value
@@ -511,12 +515,16 @@ private fun GlassPill(label: String, onClick: () -> Unit) {
     val scale = Settings.controlScale.value
     Box(
         Modifier
-            .size(width = maxOf(56f, 56f * scale).dp, height = maxOf(48f, 48f * scale).dp)
-            .pressScale(pressed)
-            .glass(g, RoundedCornerShape(50))
+            .size(width = maxOf(48f, 64f * 0.7f * scale).dp, height = 48.dp)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.White, fontSize = AetherText.Body, fontWeight = FontWeight.Medium) }
+    ) {
+        Box(
+            Modifier.size(width = (64f * 0.7f * scale).dp, height = (48f * 0.7f * scale).dp)
+                .pressScale(pressed).glass(g, RoundedCornerShape(50)),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = Color.White, fontSize = AetherText.Body, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
+    }
 }
 
 /** Speed: tap the pill for the list of speeds, the current one ticked. */
@@ -554,7 +562,7 @@ private fun MoreMenu(
     }
     Box {
         GlassButton(size = 48, onClick = { open = true }) {
-            Icon(AppIcons.MoreVert, "More", tint = Color.White, modifier = Modifier.size(iconSize(24)))
+            Icon(AppIcons.MoreVert, "More", tint = Color.White, modifier = Modifier.size(ctlIcon(24)))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(if (filled) "Fit to screen" else "Fill screen") }, onClick = { open = false; onToggleFit() })
@@ -600,7 +608,7 @@ private fun EngineMenu(engine: Engine, controller: PlaybackController) {
     var open by remember { mutableStateOf(false) }
     Box {
         GlassButton(size = 48, onClick = { open = true }) {
-            Icon(AppIcons.Settings, "Engine settings", tint = Color.White, modifier = Modifier.size(iconSize(24)))
+            Icon(AppIcons.Settings, "Engine settings", tint = Color.White, modifier = Modifier.size(ctlIcon(24)))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(

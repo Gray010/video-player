@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,10 +67,66 @@ fun SettingsScreen(store: Store) {
     val sort by store.sort.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
 
-    CollapsingHeader(header = { ScreenHeader("Settings", Icons.Filled.SettingsIcon) }) { top, _ ->
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 32.dp)) {
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != null) { page = null }
+    val current = categories.firstOrNull { it.first == page }
 
-        item { Section("Playback") }
+    CollapsingHeader(header = {
+        if (current == null) ScreenHeader("Settings", Icons.Filled.SettingsIcon)
+        else ScreenHeader(current.second, Icons.Filled.SettingsIcon, onBack = { page = null })
+    }) { top, _ ->
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 32.dp)) {
+        when (page) {
+            "playback" -> playbackItems()
+            "controls" -> controlsItems()
+            "gestures" -> gestureItems()
+            "subtitles" -> subtitleItems()
+            "library" -> libraryItems(store, layout, sort)
+            "gallery" -> galleryItems(context)
+            "appearance" -> appearanceItems()
+            "reset" -> resetItems(context, store) { confirmReset = true }
+            else -> categories.forEach { (id, title, summary) ->
+                item { CategoryRow(title, summary) { page = id } }
+            }
+        }
+    }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset all settings?") },
+            text = { Text("Favorites, hidden folders and watch progress are kept.") },
+            confirmButton = { TextButton(onClick = { confirmReset = false; Settings.resetAll() }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            containerColor = Aether.Card,
+        )
+    }
+}
+
+private val categories = listOf(
+    Triple("playback", "Playback", "Engine, decoder, fallbacks, resume, quality"),
+    Triple("controls", "Player controls", "Button size, glass, hide delay, skip, hold speed"),
+    Triple("gestures", "Gestures", "Swipes, double-tap, pinch, hold"),
+    Triple("subtitles", "Subtitles", "Automatic subtitles and size"),
+    Triple("library", "Library", "Start tab, files view, labels, hidden folders"),
+    Triple("gallery", "Gallery", "Style, columns, gaps, names, folders, thumbnails"),
+    Triple("appearance", "Appearance", "Top bar, colours, sizes"),
+    Triple("reset", "Reset", "Forget learned engines, restore defaults"),
+)
+
+@Composable
+private fun CategoryRow(title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Label(title, summary, Modifier.weight(1f))
+        Text("›", color = Aether.Dim, fontSize = 22.sp)
+    }
+}
+
+private fun LazyListScope.playbackItems() {
         item {
             Choice(
                 "Engine", "Auto picks per file; the others always use that engine",
@@ -83,17 +142,22 @@ fun SettingsScreen(store: Store) {
         item { Toggle("Cool down when warm", "Uses the lightest decoder if the phone heats up", Settings.thermalBackoff) }
         item { Choice("Part-watched videos", null, listOf("Ask" to "Ask", "Resume" to "Resume", "Start" to "Start over"), Settings.resumeMode) }
         item { Toggle("Rotate to fit the video", null, Settings.autoRotate) }
+
+        item { Section("Quality extras (use more battery)") }
+        item { Toggle("High-quality scaling (mpv)", "Sharper upscaling; warmer phone", Settings.mpvHighQuality) }
+        item { Toggle("Deband (mpv)", "Smooths colour banding in dark scenes", Settings.mpvDeband) }
+}
+
+private fun LazyListScope.controlsItems() {
+        item { FloatSlider("Player button size", Settings.controlScale, 0.5f..1.4f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
+        item { FloatSlider("Player glass strength", Settings.glassStrength, 0.05f..0.4f, step = 0.01f) { "${(it * 100).roundToInt()}%" } }
         item { Toggle("Mute in the Player tab", "Full screen always starts with sound", Settings.mutePlayerTab) }
         item { IntSlider("Double-tap skip", Settings.skipSeconds, 5..60, step = 5) { "$it s" } }
         item { FloatSlider("Hold speed", Settings.holdSpeed, 1.25f..4f, step = 0.25f) { "${fmt(it)}×" } }
-        item { IntSlider("Full swipe seeks", Settings.swipeSeekSeconds, 30..600, step = 30) { "$it s" } }
         item { FloatSlider("Hide controls after", Settings.controlsHideSeconds, 1.5f..10f, step = 0.5f) { "${fmt(it)} s" } }
+}
 
-        item { Section("Subtitles") }
-        item { Toggle("Show subtitles automatically", "In your phone's language, or untagged ones", Settings.subtitlesOn) }
-        item { FloatSlider("Subtitle size", Settings.subtitleScale, 0.6f..2f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
-
-        item { Section("Gestures") }
+private fun LazyListScope.gestureItems() {
         item { Toggle("Brightness (swipe left side)", null, Settings.gestureBrightness) }
         item { Toggle("Volume (swipe right side)", null, Settings.gestureVolume) }
         item { Toggle("Seek (swipe sideways)", null, Settings.gestureSeek) }
@@ -101,11 +165,15 @@ fun SettingsScreen(store: Store) {
         item { Toggle("Pinch to zoom", null, Settings.gesturePinch) }
         item { Toggle("Hold for faster speed", null, Settings.gestureHold) }
 
-        item { Section("Quality extras (use more battery)") }
-        item { Toggle("High-quality scaling (mpv)", "Sharper upscaling; warmer phone", Settings.mpvHighQuality) }
-        item { Toggle("Deband (mpv)", "Smooths colour banding in dark scenes", Settings.mpvDeband) }
+        item { IntSlider("Full swipe seeks", Settings.swipeSeekSeconds, 30..600, step = 30) { "$it s" } }
+}
 
-        item { Section("Library") }
+private fun LazyListScope.subtitleItems() {
+        item { Toggle("Show subtitles automatically", "In your phone's language, or untagged ones", Settings.subtitlesOn) }
+        item { FloatSlider("Subtitle size", Settings.subtitleScale, 0.6f..2f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
+}
+
+private fun LazyListScope.libraryItems(store: Store, layout: Layout, sort: SortBy) {
         item { Choice("Open on", null, listOf("HOME" to "Home", "FILES" to "Files", "PLAYER" to "Player", "WEB" to "Web"), Settings.startTab) }
         item {
             ChoiceRaw(
@@ -131,8 +199,9 @@ fun SettingsScreen(store: Store) {
         item { HiddenScanToggle() }
         item { Toggle("Tree opens fully expanded", null, Settings.treeExpanded) }
         item { Toggle("Play preview automatically", "In the ⋮ preview sheet, muted", Settings.previewAutoplay) }
+}
 
-        item { Section("Gallery") }
+private fun LazyListScope.galleryItems(context: android.content.Context) {
         item { Choice("Style", null, listOf("Cards", "Grid", "Masonry").map { it to it }, Settings.galleryStyle) }
         item { IntSlider("Columns", Settings.gridColumns, 0..5) { if (it == 0) "Auto" else "$it" } }
         item { IntSlider("Gap across", Settings.gapAcross, 0..24, step = 2) { "$it dp" } }
@@ -150,12 +219,6 @@ fun SettingsScreen(store: Store) {
         item { Choice("Folder shape", null, listOf("3:2", "16:10", "16:9", "4:3", "1:1").map { it to it }, Settings.folderAspect) }
         item { Toggle("Show parent folder", null, Settings.showParent) }
 
-        item { Section("Top bar") }
-        item { IntSlider("Title size", Settings.titleSize, 18..32) { "$it sp" } }
-        item { Toggle("Show storage path", null, Settings.showPathBar) }
-        item { Toggle("Show free space", null, Settings.showStoragePill) }
-        item { Toggle("Card borders", null, Settings.showBorders) }
-
         item { Section("Thumbnails") }
         item { Choice("Show", null, listOf("Fit" to "Whole frame", "Crop" to "Fill tile (crop)"), Settings.thumbFit) }
         item { Choice("Tile shape", null, listOf("16:10", "16:9", "4:3", "1:1", "Original").map { it to it }, Settings.thumbAspect) }
@@ -172,40 +235,32 @@ fun SettingsScreen(store: Store) {
                 Toast.makeText(context, "Thumbnails will reload", Toast.LENGTH_SHORT).show()
             }
         }
+}
 
-        item { Section("Appearance") }
+private fun LazyListScope.appearanceItems() {
+        item { IntSlider("Title size", Settings.titleSize, 18..32) { "$it sp" } }
+        item { Toggle("Show storage path", null, Settings.showPathBar) }
+        item { Toggle("Show free space", null, Settings.showStoragePill) }
+        item { Toggle("Card borders", null, Settings.showBorders) }
+
         item { Swatches("Accent", Settings.accent) }
         item { Swatches("Play button and highlights", Settings.highlight) }
         item { Choice("Background", null, listOf("OLED" to "OLED black", "Dark" to "Dark grey"), Settings.background) }
         item { IntSlider("Corner roundness", Settings.cornerRadius, 0..28, step = 2) { "$it dp" } }
         item { IntSlider("Seekbar thickness", Settings.seekThickness, 2..8) { "$it dp" } }
-        item { FloatSlider("Player button size", Settings.controlScale, 0.8f..1.4f, step = 0.1f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Icon size", Settings.iconScale, 0.9f..1.6f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
-        item { FloatSlider("Player glass strength", Settings.glassStrength, 0.05f..0.4f, step = 0.01f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Display size", Settings.uiScale, 0.7f..1.2f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
         item { FloatSlider("Text size", Settings.textScale, 0.85f..1.25f, step = 0.05f) { "${(it * 100).roundToInt()}%" } }
+}
 
-        item { Section("Reset") }
+private fun LazyListScope.resetItems(context: android.content.Context, store: Store, onResetAll: () -> Unit) {
         item {
             Action("Forget what Auto learned", "Engine picks per file and type, and failed decoders") {
                 store.clearLearned()
                 Toast.makeText(context, "Auto memory cleared", Toast.LENGTH_SHORT).show()
             }
         }
-        item { Action("Reset all settings", "Back to the defaults", color = Color(0xFFF87171)) { confirmReset = true } }
-    }
-    }
-
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Reset all settings?") },
-            text = { Text("Favorites, hidden folders and watch progress are kept.") },
-            confirmButton = { TextButton(onClick = { confirmReset = false; Settings.resetAll() }) { Text("Reset") } },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
-            containerColor = Aether.Card,
-        )
-    }
+        item { Action("Reset all settings", "Back to the defaults", color = Color(0xFFF87171)) { onResetAll() } }
 }
 
 private fun fmt(f: Float) = "%.2f".format(java.util.Locale.US, f).trimEnd('0').trimEnd('.')

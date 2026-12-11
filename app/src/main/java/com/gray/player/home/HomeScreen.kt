@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gray.player.Aether
 import com.gray.player.SectionLabel
+import com.gray.player.Settings
 import com.gray.player.browse.AppIcons
 import com.gray.player.browse.CardShape
 import com.gray.player.browse.FolderIconBox
@@ -92,7 +93,9 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(13.dp),
                 ) {
                     items(added, key = { it.id }) { video ->
-                        Column(Modifier.width(210.dp).clip(RoundedCornerShape(14.dp)).clickable { onOpen(video) }) {
+                        // Same thumbnail height for every tile (a landscape tile at 210 dp); portrait clips are just narrower.
+                        val tileWidth = 210.dp / Settings.thumbRatio * Settings.thumbRatio(video.width, video.height)
+                        Column(Modifier.width(tileWidth).clip(RoundedCornerShape(14.dp)).clickable { onOpen(video) }) {
                             Thumbnail(video, progress[video.key], Modifier.fillMaxWidth())
                             Spacer(Modifier.height(8.dp))
                             Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -142,7 +145,8 @@ fun HomeScreen(
                         .background(Aether.Card).border(1.dp, Aether.Border, CardShape).clickable { onOpen(video) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Thumbnail(video, null, Modifier.width(96.dp), radius = 10.dp)
+                    // Fixed height (a landscape thumbnail at 96 dp), so every row is equally tall; width follows the clip's shape.
+                    Thumbnail(video, null, Modifier.width(96.dp / Settings.thumbRatio * Settings.thumbRatio(video.width, video.height)), radius = 10.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
