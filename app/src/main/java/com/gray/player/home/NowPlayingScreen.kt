@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -102,75 +101,73 @@ fun NowPlayingScreen(
             Text("Nothing played yet", color = Aether.Sub, modifier = Modifier.padding(18.dp))
             return@Column
         }
-        val ratio = if (current != null && current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
-        Box(
-            Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = if (ratio < 1f) 600.dp else 360.dp)
-                .aspectRatio(ratio.coerceAtLeast(0.5f), matchHeightConstraintsFirst = ratio < 1f)
-                .clip(RoundedCornerShape(18.dp)).background(Color.Black),
-        ) {
-            val engine = controller.engine
-            if (engine != null) {
-                PlayerScreen(
-                    controller = controller, engine = engine, onVideoSize = { _, _ -> }, onRotate = {}, onBack = null,
-                    inline = true, onFullscreen = onFullscreen,
-                )
-            } else if (current != null) {
-                Thumbnail(current, progress[current.key], Modifier.fillMaxSize(), radius = 18.dp)
-            }
-        }
-        if (current == null) {
-            Text(
-                controller.title, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-            )
-            if (loaded?.startsWith("http://127.0.0.1") == false) Text(loaded, color = Aether.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
-            return@Column
-        }
-        val upNext = remember(all, current) {
-            all.filter { it.folderId == current.folderId }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-                .let { list -> val i = list.indexOf(current); list.drop(i + 1) + list.take(i) }
-                .take(20)
-        }
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Text(current.name, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        listOfNotNull(
-                            if (current.width > 0) "${current.width} × ${current.height}" else null,
-                            formatDuration(current.durationMs),
-                            Formatter.formatShortFileSize(context, current.size),
-                        ).joinToString(" • "),
-                        color = Aether.Sub, fontSize = 13.sp,
+        // One scrolling column (not lazy) so the playing surface survives scrolling off screen; up next is capped at 20.
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            val ratio = if (current != null && current.width > 0 && current.height > 0) current.width.toFloat() / current.height else 16f / 9f
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp).fillMaxWidth().heightIn(max = if (ratio < 1f) 600.dp else 360.dp)
+                    .aspectRatio(ratio.coerceAtLeast(0.5f), matchHeightConstraintsFirst = ratio < 1f)
+                    .clip(RoundedCornerShape(18.dp)).background(Color.Black),
+            ) {
+                val engine = controller.engine
+                if (engine != null) {
+                    PlayerScreen(
+                        controller = controller, engine = engine, onVideoSize = { _, _ -> }, onRotate = {}, onBack = null,
+                        inline = true, onFullscreen = onFullscreen,
                     )
+                } else if (current != null) {
+                    Thumbnail(current, progress[current.key], Modifier.fillMaxSize(), radius = 18.dp)
                 }
+            }
+            if (current == null) {
+                Text(
+                    controller.title, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                )
+                if (loaded?.startsWith("http://127.0.0.1") == false) Text(loaded, color = Aether.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
+                return@Column
+            }
+            val upNext = remember(all, current) {
+                all.filter { it.folderId == current.folderId }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                    .let { list -> val i = list.indexOf(current); list.drop(i + 1) + list.take(i) }
+                    .take(20)
+            }
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                Text(current.name, color = Aether.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    listOfNotNull(
+                        if (current.width > 0) "${current.width} × ${current.height}" else null,
+                        formatDuration(current.durationMs),
+                        Formatter.formatShortFileSize(context, current.size),
+                    ).joinToString(" • "),
+                    color = Aether.Sub, fontSize = 13.sp,
+                )
             }
             if (upNext.isNotEmpty()) {
-                item {
-                    Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
-                        SectionLabel("Up next", Modifier.weight(1f))
-                        Text("Double-tap sides ±${Settings.skipSeconds.value}s", color = Aether.Dim, fontSize = 11.sp)
-                    }
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    SectionLabel("Up next", Modifier.weight(1f))
+                    Text("Double-tap sides ±${Settings.skipSeconds.value}s", color = Aether.Dim, fontSize = 11.sp)
                 }
-                items(upNext, key = { it.id }) { video ->
+                upNext.forEach { video ->
                     Row(
                         Modifier.fillMaxWidth().clickable { onOpen(video) }.padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Thumbnail(video, progress[video.key], Modifier.width(72.dp), radius = 10.dp)
+                        Thumbnail(video, progress[video.key], Modifier.width(140.dp), radius = 10.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(video.name, color = Aether.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${formatDuration(video.durationMs)} • ${Formatter.formatShortFileSize(context, video.size)}",
                                 color = Aether.Dim, fontSize = 12.sp,
                             )
                         }
                     }
-                    HorizontalDivider(Modifier.padding(start = 102.dp, end = 18.dp), color = Aether.Border)
+                    HorizontalDivider(Modifier.padding(start = 170.dp, end = 18.dp), color = Aether.Border)
                 }
             }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

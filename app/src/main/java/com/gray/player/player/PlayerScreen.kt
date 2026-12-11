@@ -68,6 +68,15 @@ import androidx.compose.ui.text.style.TextAlign
 import java.util.Locale
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asFrameworkPaint
+import androidx.compose.ui.graphics.drawIntoCanvas
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -270,7 +279,7 @@ fun PlayerScreen(
                     fontSize = (18 * Settings.subtitleScale.value).sp, fontWeight = FontWeight.Medium,
                     shadow = Shadow(Color.Black, Offset(0f, 2f), 6f),
                 ),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = if (controls) 120.dp else 28.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = if (!controls) 28.dp else if (inline) 140.dp else 190.dp),
             )
         }
         overlay?.let { Pill(it, Modifier.align(Alignment.Center), big = true) }
@@ -286,12 +295,12 @@ fun PlayerScreen(
                         .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))),
                 )
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f)
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.6f)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))),
                 )
                 Box(Modifier.fillMaxSize().then(if (inline) Modifier else Modifier.safeDrawingPadding())) {
                     if (locked) {
-                        GlassButton(size = 56, onClick = { locked = false }, modifier = Modifier.align(Alignment.Center)) {
+                        GlassButton(size = 56, onClick = { locked = false }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) {
                             Icon(AppIcons.Lock, "Unlock", tint = Color.White, modifier = Modifier.size(iconDp(24)))
                         }
                     } else {
@@ -311,30 +320,6 @@ fun PlayerScreen(
                                 fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
                             )
                             EngineMenu(engine, controller)
-                        }
-
-                        // Basic controls sit in the middle of the picture.
-                        Row(
-                            Modifier.align(Alignment.Center),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (inline) 20.dp else 36.dp),
-                        ) {
-                            GlassButton(size = 46, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
-                                Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(iconDp(23)))
-                            }
-                            GlassButton(size = 64, onClick = { if (state.playing) engine.pause() else engine.play() }) {
-                                Icon(
-                                    if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
-                                    if (state.playing) "Pause" else "Play",
-                                    tint = Color.White, modifier = Modifier.size(iconDp(32)),
-                                )
-                            }
-                            GlassButton(size = 46, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
-                                Icon(
-                                    AppIcons.Replay10, "Forward ${Settings.skipSeconds.value} seconds", tint = Color.White,
-                                    modifier = Modifier.size(iconDp(23)).graphicsLayer(scaleX = -1f),
-                                )
-                            }
                         }
 
                         Column(
@@ -366,6 +351,29 @@ fun PlayerScreen(
                                             tint = Color.White, modifier = Modifier.size(iconDp(21)),
                                         )
                                     }
+                                }
+                            }
+                            // Basic controls sit under the seekbar; nothing but the picture lives in the centre.
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(if (inline) 20.dp else 36.dp, Alignment.CenterHorizontally),
+                            ) {
+                                GlassButton(size = 46, onClick = { engine.seekTo((engine.positionMs - skipMs).coerceAtLeast(0)) }) {
+                                    Icon(AppIcons.Replay10, "Back ${Settings.skipSeconds.value} seconds", tint = Color.White, modifier = Modifier.size(iconDp(23)))
+                                }
+                                GlassButton(size = 64, primary = true, onClick = { if (state.playing) engine.pause() else engine.play() }) {
+                                    Icon(
+                                        if (state.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
+                                        if (state.playing) "Pause" else "Play",
+                                        tint = Color.White, modifier = Modifier.size(iconDp(32)),
+                                    )
+                                }
+                                GlassButton(size = 46, onClick = { engine.seekTo(engine.positionMs + skipMs) }) {
+                                    Icon(
+                                        AppIcons.Replay10, "Forward ${Settings.skipSeconds.value} seconds", tint = Color.White,
+                                        modifier = Modifier.size(iconDp(23)).graphicsLayer(scaleX = -1f),
+                                    )
                                 }
                             }
                             // Centred; scrolls sideways only if the screen is too narrow for every control.
@@ -413,11 +421,33 @@ private val LocalCompact = staticCompositionLocalOf { false }
  * Neutral frosted glass: a dark base keeps white icons readable on bright frames, a white wash
  * and a light rim make it read as glass. No accent colour on controls.
  */
-private fun Modifier.glass(strength: Float, shape: androidx.compose.ui.graphics.Shape) = this
-    .clip(shape)
-    .background(Color.Black.copy(alpha = 0.22f))
-    .background(Color.White.copy(alpha = strength * 0.8f))
-    .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+private fun Modifier.glass(strength: Float, shape: Shape, pressed: Boolean = false, primary: Boolean = false): Modifier {
+    val k = strength / 0.18f // 0.18 is the default strength, which gives the reference look
+    val dark = 0.45f; val light = 0.10f
+    return this
+        // Soft neumorphic shadows go before the clip so the button's own clip can't cut them; a pressed button looks pushed in.
+        .then(if (pressed) Modifier else Modifier.drawBehind {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            drawIntoCanvas { canvas ->
+                val paint = Paint()
+                paint.asFrameworkPaint().apply {
+                    color = android.graphics.Color.TRANSPARENT
+                    setShadowLayer(10.dp.toPx(), 3.dp.toPx(), 4.dp.toPx(), Color.Black.copy(alpha = dark).toArgb())
+                }
+                canvas.drawOutline(outline, paint)
+                paint.asFrameworkPaint().setShadowLayer(8.dp.toPx(), -2.dp.toPx(), -2.dp.toPx(), Color.White.copy(alpha = light).toArgb())
+                canvas.drawOutline(outline, paint)
+            }
+        })
+        .clip(shape)
+        .background(Color.Black.copy(alpha = 0.28f))
+        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = ((if (primary) 0.28f else 0.20f) * k).coerceIn(0f, 1f)), Color.White.copy(alpha = (0.05f * k).coerceIn(0f, 1f)))))
+        .border(
+            1.dp,
+            Brush.linearGradient(listOf(Color.White.copy(alpha = if (primary) 0.65f else 0.50f), Color.White.copy(alpha = if (primary) 0.10f else 0.06f))),
+            shape,
+        )
+}
 
 /** A round glass control. */
 @Composable
@@ -426,15 +456,18 @@ private fun GlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color? = null,
+    primary: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val g = Settings.glassStrength.value
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     Box(
         modifier
             .size((size * Settings.controlScale.value * (if (LocalCompact.current) 0.78f else 1f)).dp)
-            .clip(CircleShape)
-            .glass(g, CircleShape)
-            .clickable(onClick = onClick),
+            .graphicsLayer(scaleX = if (pressed) 0.94f else 1f, scaleY = if (pressed) 0.94f else 1f)
+            .glass(g, CircleShape, pressed, primary)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -485,15 +518,17 @@ private fun SubtitleMenu(engine: Engine, controller: PlaybackController) {
 private fun GlassPill(label: String, onClick: () -> Unit) {
     val g = Settings.glassStrength.value
     val shape = RoundedCornerShape(50)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
     Text(
         label,
         color = Color.White,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .clip(shape)
-            .glass(g, shape)
-            .clickable(onClick = onClick)
+            .graphicsLayer(scaleX = if (pressed) 0.94f else 1f, scaleY = if (pressed) 0.94f else 1f)
+            .glass(g, shape, pressed)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = if (LocalCompact.current) 10.dp else 14.dp, vertical = (9 * Settings.controlScale.value * (if (LocalCompact.current) 0.7f else 1f)).dp),
     )
 }

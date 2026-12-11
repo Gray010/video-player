@@ -135,8 +135,11 @@ object Settings {
     val glassStrength = Setting("glass_strength", 0.18f)
 
     /** Tile shape for [video]-sized frames; "Original" follows each video's own shape. */
-    fun thumbRatio(width: Int, height: Int, original: Boolean = false): Float =
-        if ((original || thumbAspect.value == "Original") && width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.5f, 2.4f) else thumbRatio
+    fun thumbRatio(width: Int, height: Int, original: Boolean = false): Float = when {
+        (original || thumbAspect.value == "Original") && width > 0 && height > 0 -> (width.toFloat() / height).coerceIn(0.5f, 2.4f)
+        height > width -> 1f / thumbRatio // portrait clip gets a portrait tile of the same proportions
+        else -> thumbRatio
+    }
 
     val folderRatio: Float get() = ratio(folderAspect.value)
     val thumbRatio: Float get() = ratio(thumbAspect.value)
